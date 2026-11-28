@@ -1,20 +1,306 @@
-const $=s=>document.querySelector(s),messages=$('#messages'),promptBox=$('#prompt'),fileInput=$('#fileInput');let selectedFile=null,history=[];
-window.addEventListener('load',()=>setTimeout(()=>$('#loader').classList.add('hide'),900));
-const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target)}}),{threshold:.12});document.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transitionDelay=(i%3)*90+'ms';observer.observe(el)});
-function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2500)}
-function addMsg(role,text,imageUrl){const wrap=document.createElement('div');wrap.className='msg '+role;if(imageUrl){const img=document.createElement('img');img.src=imageUrl;wrap.append(img)}const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=text;wrap.append(bubble);const meta=document.createElement('div');meta.className='meta';meta.textContent=(role==='user'?'YOU':'FRISS AI')+' · '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});wrap.append(meta);if(role==='ai'){const copy=document.createElement('button');copy.textContent='Copy';copy.style.cssText='border:0;background:transparent;font:10px "DM Mono";padding:4px';copy.onclick=()=>{navigator.clipboard?.writeText(text);toast('Jawaban disalin')};wrap.append(copy)}messages.append(wrap);messages.scrollTop=messages.scrollHeight;return wrap}
-function showTyping(){const el=document.createElement('div');el.className='msg ai';el.innerHTML='<div class="bubble typing"><i></i><i></i><i></i></div>';messages.append(el);messages.scrollTop=messages.scrollHeight;return el}
-function setPhoto(file){if(!file)return;if(!file.type.startsWith('image/'))return toast('Pilih file gambar ya');if(file.size>3*1024*1024)return toast('Ukuran foto maksimal 3 MB');selectedFile=file;$('#previewImg').src=URL.createObjectURL(file);$('#previewName').textContent=file.name;$('#preview').classList.add('show')}
-function clearPhoto(){selectedFile=null;$('#preview').classList.remove('show');fileInput.value=''}
-$('#uploadBtn').onclick=()=>fileInput.click();$('.tool[data-action="upload"]').onclick=()=>fileInput.click();fileInput.onchange=()=>setPhoto(fileInput.files[0]);$('#removePhoto').onclick=clearPhoto;
-document.querySelectorAll('.tool[data-prompt]').forEach(el=>el.onclick=()=>{promptBox.value=el.dataset.prompt;promptBox.focus();$('#chatSection').scrollIntoView({behavior:'smooth'})});
-document.querySelectorAll('.suggestions button').forEach(el=>el.onclick=()=>{promptBox.value=el.textContent;send()});
-$('#newChat').onclick=()=>{history=[];messages.innerHTML='<div class="msg ai"><div class="bubble">Chat baru dimulai! ✨ Mau bahas apa?</div><div class="meta">FRISS AI · NOW</div></div>';clearPhoto()};
-async function send(){const text=promptBox.value.trim();if(!text&&!selectedFile)return;const file=selectedFile;const previewUrl=file?URL.createObjectURL(file):null;addMsg('user',text||'Tolong analisis foto ini.',previewUrl);promptBox.value='';promptBox.style.height='auto';clearPhoto();const typing=showTyping();$('#sendBtn').disabled=true;
-try{let content=text||'Tolong analisis gambar ini secara detail.';if(file){const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});content=[{type:'text',text:content},{type:'image_url',image_url:{url:dataUrl}}]}
-const saved=JSON.parse(localStorage.getItem('frissAdminSettings')||'{}');
-const payload={messages:[{role:'system',content:saved.systemPrompt||'Namamu FRISS AI. Jawab dengan bahasa yang digunakan pengguna, ramah, jelas, dan membantu. Gunakan gaya santai gua/lu jika pengguna memakai bahasa Indonesia informal. Jika ditanya siapa kamu atau siapa pembuatmu, jawab persis: asisten friss, di buat oleh friss.'},...history,{role:'user',content}],model:saved.model||'Chatgpt'};
-const res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data?.error?.message||'HTTP '+res.status);const answer=data.choices?.[0]?.message?.content;if(!answer)throw new Error('Respons AI kosong atau format tidak dikenali');history.push({role:'user',content:typeof content==='string'?content:'[gambar terlampir] '+(text||'Analisis gambar')},{role:'assistant',content:answer});typing.remove();addMsg('ai',typeof answer==='string'?answer:JSON.stringify(answer));}
-catch(err){typing.remove();addMsg('ai','Maaf, ada kendala: '+err.message+'\n\nCek konfigurasi backend, API key, model, dan dukungan vision dari model yang dipakai.');}finally{$('#sendBtn').disabled=false;messages.scrollTop=messages.scrollHeight}}
-$('#sendBtn').onclick=send;promptBox.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});promptBox.addEventListener('input',()=>{promptBox.style.height='auto';promptBox.style.height=Math.min(promptBox.scrollHeight,120)+'px'});
-(async()=>{let announcement='';try{const r=await fetch('/api/public-config');const d=await r.json();announcement=d.announcement||''}catch{}if(!announcement){try{announcement=JSON.parse(localStorage.getItem('frissAdminSettings')||'{}').announcement||''}catch{}}if(announcement){$('#announcement').textContent=announcement;$('#announcement').classList.add('show')}})();
+/* FRISS AI V2 — Chat History + Smart Chat
+   Replace the existing app.js with this file. Existing index.html and backend stay unchanged. */
+const $ = (s) => document.querySelector(s);
+const messagesEl = $('#messages');
+const promptBox = $('#prompt');
+const fileInput = $('#fileInput');
+const STORAGE_KEY = 'frissChatsV2';
+const MAX_CHATS = 40;
+const MAX_MESSAGES = 100;
+
+let selectedFile = null;
+let chats = loadChats();
+let activeChatId = chats[0]?.id || null;
+let activeController = null;
+let isGenerating = false;
+let pendingRegenerate = false;
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function loadChats() {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return Array.isArray(value) ? value.filter(x => x && x.id && Array.isArray(x.messages)) : [];
+  } catch { return []; }
+}
+function saveChats() {
+  try {
+    chats = chats.slice(0, MAX_CHATS);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+  } catch { toast('Penyimpanan penuh. Hapus beberapa chat lama.'); }
+}
+function currentChat() { return chats.find(c => c.id === activeChatId); }
+function defaultPrompt() {
+  const saved = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}');
+  return saved.systemPrompt || 'Namamu FRISS AI. Jawab dengan bahasa yang digunakan pengguna, ramah, jelas, dan membantu. Gunakan gaya santai gua/lu jika pengguna memakai bahasa Indonesia informal. Jika ditanya siapa kamu atau siapa pembuatmu, jawab persis: asisten friss, di buat oleh friss.';
+}
+function toast(text) {
+  const el = $('#toast');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2300);
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function formatTime(value) {
+  return new Date(value || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+
+// Add the V2 history drawer and action styling without changing the original visual identity.
+const style = document.createElement('style');
+style.textContent = `
+.v2-toolbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.v2-history-btn,.v2-action,.v2-close,.v2-item-btn{border:2px solid var(--ink);background:#fff;border-radius:10px;padding:7px 10px;font-weight:700;font-size:11px;box-shadow:2px 2px 0 var(--ink)}
+.v2-history-btn{background:var(--blue)}
+.v2-drawer{position:fixed;inset:0;z-index:40;background:#17171766;display:none;justify-content:flex-end}
+.v2-drawer.open{display:flex}
+.v2-panel{width:min(360px,88vw);height:100%;background:var(--paper);border-left:3px solid var(--ink);padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:-7px 0 0 #17171722}
+.v2-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.v2-panel h3{margin:0;font-size:20px}
+.v2-search{width:100%;border:2px solid var(--ink);border-radius:10px;padding:10px;background:#fff;font:13px 'Space Grotesk'}
+.v2-chat-list{overflow:auto;display:flex;flex-direction:column;gap:8px}
+.v2-chat-item{display:flex;align-items:center;gap:6px;border:2px solid var(--ink);border-radius:12px;padding:8px;background:#fff;box-shadow:2px 2px 0 var(--ink)}
+.v2-chat-item.active{background:var(--yellow)}
+.v2-chat-open{flex:1;min-width:0;border:0;background:transparent;text-align:left;padding:2px;font:600 12px 'Space Grotesk';overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-chat-date{display:block;font:9px 'DM Mono';opacity:.65;margin-top:3px}
+.v2-item-btn{padding:5px 7px;box-shadow:none}
+.msg-actions{display:flex;gap:5px;flex-wrap:wrap;margin:6px 2px 0}
+.v2-action{padding:5px 8px;font-size:10px;box-shadow:2px 2px 0 var(--ink)}
+.v2-action.edit{background:var(--yellow)}.v2-action.regen{background:var(--mint)}
+.v2-stop{background:var(--pink)!important}
+.v2-empty{font-size:12px;opacity:.65;text-align:center;padding:25px 10px}
+@media(max-width:650px){.chathead{align-items:flex-start}.v2-toolbar{justify-content:flex-end}.v2-history-btn{padding:7px 8px}}
+`;
+document.head.append(style);
+
+// Drawer markup.
+const drawer = document.createElement('div');
+drawer.className = 'v2-drawer';
+drawer.innerHTML = `<aside class="v2-panel" role="dialog" aria-label="Riwayat chat">
+  <div class="v2-panel-head"><h3>Riwayat Chat</h3><button class="v2-close" id="v2Close">Tutup ✕</button></div>
+  <input class="v2-search" id="v2Search" placeholder="Cari percakapan..." autocomplete="off">
+  <button class="v2-history-btn" id="v2New">＋ Buat chat baru</button>
+  <div class="v2-chat-list" id="v2ChatList"></div>
+  <small style="font:10px 'DM Mono';opacity:.65">TERSIMPAN DI BROWSER INI · LOKAL</small>
+</aside>`;
+document.body.append(drawer);
+
+const chatHead = $('.chathead');
+const headActions = $('.head-actions');
+if (headActions) {
+  const oldNew = $('#newChat');
+  if (oldNew) oldNew.textContent = '＋ New chat';
+  const historyBtn = document.createElement('button');
+  historyBtn.className = 'v2-history-btn';
+  historyBtn.id = 'v2History';
+  historyBtn.textContent = '☰ History';
+  headActions.insertBefore(historyBtn, oldNew);
+}
+
+function openHistory() { drawer.classList.add('open'); renderChatList(); $('#v2Search').focus(); }
+function closeHistory() { drawer.classList.remove('open'); }
+$('#v2History')?.addEventListener('click', openHistory);
+$('#v2Close').onclick = closeHistory;
+drawer.addEventListener('click', e => { if (e.target === drawer) closeHistory(); });
+$('#v2Search').addEventListener('input', renderChatList);
+$('#v2New').onclick = () => { createNewChat(); closeHistory(); };
+
+function renderChatList() {
+  const list = $('#v2ChatList');
+  const query = ($('#v2Search').value || '').toLowerCase();
+  const filtered = chats.filter(c => (c.title || 'Percakapan baru').toLowerCase().includes(query) || c.messages.some(m => (m.text || '').toLowerCase().includes(query)));
+  list.innerHTML = '';
+  if (!filtered.length) { list.innerHTML = `<div class="v2-empty">${chats.length ? 'Tidak ada hasil pencarian.' : 'Belum ada riwayat chat.'}</div>`; return; }
+  filtered.forEach(chat => {
+    const item = document.createElement('div');
+    item.className = 'v2-chat-item' + (chat.id === activeChatId ? ' active' : '');
+    const open = document.createElement('button');
+    open.className = 'v2-chat-open';
+    open.innerHTML = `${escapeHtml(chat.title || 'Percakapan baru')}<span class="v2-chat-date">${formatTime(chat.updatedAt)}</span>`;
+    open.onclick = () => { activeChatId = chat.id; renderMessages(); closeHistory(); };
+    const rename = document.createElement('button'); rename.className = 'v2-item-btn'; rename.textContent = '✎'; rename.title = 'Ubah nama';
+    rename.onclick = () => { const next = prompt('Nama percakapan:', chat.title || 'Percakapan baru'); if (next && next.trim()) { chat.title = next.trim().slice(0, 60); saveChats(); renderChatList(); } };
+    const del = document.createElement('button'); del.className = 'v2-item-btn'; del.textContent = '×'; del.title = 'Hapus chat';
+    del.onclick = () => { if (!confirm('Hapus percakapan ini?')) return; chats = chats.filter(c => c.id !== chat.id); if (activeChatId === chat.id) activeChatId = chats[0]?.id || null; saveChats(); renderChatList(); renderMessages(); };
+    item.append(open, rename, del); list.append(item);
+  });
+}
+
+function createNewChat() {
+  if (isGenerating) stopGeneration();
+  const chat = { id: uid(), title: 'Percakapan baru', createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+  chats.unshift(chat); activeChatId = chat.id; saveChats(); renderMessages(); clearPhoto(); promptBox.value = '';
+}
+$('#newChat').onclick = createNewChat;
+
+function ensureChat() {
+  let chat = currentChat();
+  if (!chat) { chat = { id: uid(), title: 'Percakapan baru', createdAt: Date.now(), updatedAt: Date.now(), messages: [] }; chats.unshift(chat); activeChatId = chat.id; }
+  return chat;
+}
+function addRecord(role, text, imageName = '') {
+  const chat = ensureChat();
+  const record = { id: uid(), role, text: String(text ?? ''), imageName, time: Date.now() };
+  chat.messages.push(record);
+  if (chat.messages.length > MAX_MESSAGES) chat.messages = chat.messages.slice(-MAX_MESSAGES);
+  if (chat.messages.filter(m => m.role === 'user').length === 1) chat.title = (text || imageName || 'Percakapan baru').slice(0, 42);
+  chat.updatedAt = Date.now(); saveChats();
+  renderMessages();
+  return record;
+}
+function renderMessages() {
+  messagesEl.innerHTML = '';
+  const chat = currentChat();
+  if (!chat || !chat.messages.length) {
+    messagesEl.innerHTML = `<div class="msg ai"><div class="bubble">Halo! 👋 Gue FRISS AI. Ada yang bisa gue bantu hari ini?</div><div class="meta">FRISS AI · NOW</div></div>`;
+  } else {
+    chat.messages.forEach((m, index) => {
+      const wrap = document.createElement('div'); wrap.className = 'msg ' + (m.role === 'user' ? 'user' : 'ai');
+      if (m.imageName) { const label = document.createElement('div'); label.className = 'meta'; label.textContent = 'GAMBAR: ' + m.imageName; wrap.append(label); }
+      const bubble = document.createElement('div'); bubble.className = 'bubble'; bubble.textContent = m.text; wrap.append(bubble);
+      const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = (m.role === 'user' ? 'YOU' : 'FRISS AI') + ' · ' + formatTime(m.time); wrap.append(meta);
+      const actions = document.createElement('div'); actions.className = 'msg-actions';
+      if (m.role === 'user') {
+        const edit = document.createElement('button'); edit.className = 'v2-action edit'; edit.textContent = 'Edit'; edit.onclick = () => editMessage(index); actions.append(edit);
+      } else {
+        const copy = document.createElement('button'); copy.className = 'v2-action'; copy.textContent = 'Copy'; copy.onclick = () => copyText(m.text); actions.append(copy);
+        if (index === chat.messages.length - 1 || chat.messages.slice(index + 1).every(x => x.role !== 'user')) {
+          const regen = document.createElement('button'); regen.className = 'v2-action regen'; regen.textContent = '↻ Regenerate'; regen.onclick = () => regenerate(index); actions.append(regen);
+        }
+      }
+      wrap.append(actions); messagesEl.append(wrap);
+    });
+  }
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  renderChatListIfOpen();
+}
+function renderChatListIfOpen() { if (drawer.classList.contains('open')) renderChatList(); }
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('Jawaban disalin!'); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); toast('Jawaban disalin!'); }
+}
+function editMessage(index) {
+  const chat = currentChat(); const record = chat?.messages[index];
+  if (!record || record.role !== 'user') return;
+  promptBox.value = record.text; promptBox.focus();
+  chat.messages = chat.messages.slice(0, index); chat.updatedAt = Date.now(); saveChats(); renderMessages();
+  toast('Pesan siap diedit. Kirim ulang setelah selesai.');
+}
+
+function showTyping() {
+  const el = document.createElement('div'); el.className = 'msg ai'; el.id = 'v2Typing';
+  el.innerHTML = '<div class="bubble typing"><i></i><i></i><i></i></div><div class="meta">FRISS AI · MENGETIK</div>';
+  messagesEl.append(el); messagesEl.scrollTop = messagesEl.scrollHeight; return el;
+}
+function setGenerating(value) {
+  isGenerating = value;
+  $('#sendBtn').disabled = value;
+  $('#sendBtn').textContent = value ? 'PROSES…' : 'KIRIM ➤';
+  let stop = $('#v2Stop');
+  if (value && !stop) { stop = document.createElement('button'); stop.id = 'v2Stop'; stop.className = 'send v2-stop'; stop.textContent = 'STOP'; $('#sendBtn').after(stop); stop.onclick = stopGeneration; }
+  if (!value) stop?.remove();
+}
+function stopGeneration() { if (activeController) { activeController.abort(); activeController = null; toast('Generasi dihentikan.'); } }
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+}
+async function requestAI(chat, imageFile = null, userText = '') {
+  const typing = showTyping();
+  setGenerating(true);
+  activeController = new AbortController();
+  try {
+    const requestMessages = [{ role: 'system', content: defaultPrompt() }];
+    chat.messages.forEach((m, i) => {
+      // Image bytes are not persisted; retain the user's textual question in later context.
+      requestMessages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text || (m.imageName ? '[gambar pernah dilampirkan]' : '') });
+    });
+    if (imageFile) {
+      const dataUrl = await fileToDataUrl(imageFile);
+      requestMessages[requestMessages.length - 1].content = [
+        { type: 'text', text: userText || 'Tolong analisis gambar ini.' },
+        { type: 'image_url', image_url: { url: dataUrl } }
+      ];
+    }
+    const saved = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}');
+    const response = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: requestMessages, model: saved.model || 'Chatgpt' }),
+      signal: activeController.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error?.message || 'HTTP ' + response.status);
+    const answer = data.choices?.[0]?.message?.content;
+    if (!answer) throw new Error('Respons AI kosong atau format tidak dikenali.');
+    const answerText = typeof answer === 'string' ? answer : JSON.stringify(answer);
+    chat.messages.push({ id: uid(), role: 'assistant', text: answerText, time: Date.now() });
+    chat.updatedAt = Date.now(); saveChats();
+    typing.remove(); renderMessages();
+  } catch (error) {
+    typing.remove();
+    if (error.name === 'AbortError') return;
+    const msg = 'Maaf, ada kendala: ' + error.message;
+    chat.messages.push({ id: uid(), role: 'assistant', text: msg, time: Date.now() });
+    chat.updatedAt = Date.now(); saveChats(); renderMessages();
+  } finally { activeController = null; setGenerating(false); }
+}
+
+async function send() {
+  if (isGenerating) return;
+  const text = promptBox.value.trim();
+  if (!text && !selectedFile) return;
+  const file = selectedFile;
+  if (file && (!file.type.startsWith('image/') || file.size > 3 * 1024 * 1024)) {
+    toast(file.size > 3 * 1024 * 1024 ? 'Ukuran foto maksimal 3 MB.' : 'Pilih file gambar.'); return;
+  }
+  const chat = ensureChat();
+  const shownText = text || 'Tolong analisis gambar ini.';
+  addRecord('user', shownText, file?.name || '');
+  promptBox.value = ''; promptBox.style.height = 'auto'; clearPhoto();
+  await requestAI(chat, file, shownText);
+}
+async function regenerate(index) {
+  if (isGenerating) return;
+  const chat = currentChat(); if (!chat) return;
+  // Keep conversation through the selected assistant response's preceding user message.
+  let userIndex = index - 1;
+  while (userIndex >= 0 && chat.messages[userIndex].role !== 'user') userIndex--;
+  if (userIndex < 0) return toast('Pesan pengguna tidak ditemukan.');
+  chat.messages = chat.messages.slice(0, index); chat.updatedAt = Date.now(); saveChats(); renderMessages();
+  await requestAI(chat);
+}
+
+function setPhoto(file) {
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return toast('Pilih file gambar ya.');
+  if (file.size > 3 * 1024 * 1024) return toast('Ukuran foto maksimal 3 MB.');
+  selectedFile = file; $('#previewImg').src = URL.createObjectURL(file); $('#previewName').textContent = file.name; $('#preview').classList.add('show');
+}
+function clearPhoto() { selectedFile = null; $('#preview').classList.remove('show'); if (fileInput) fileInput.value = ''; }
+$('#uploadBtn').onclick = () => fileInput.click();
+$('.tool[data-action="upload"]')?.addEventListener('click', () => fileInput.click());
+fileInput.onchange = () => setPhoto(fileInput.files[0]);
+$('#removePhoto').onclick = clearPhoto;
+document.querySelectorAll('.tool[data-prompt]').forEach(el => el.onclick = () => { promptBox.value = el.dataset.prompt; promptBox.focus(); $('#chatSection').scrollIntoView({ behavior: 'smooth' }); });
+document.querySelectorAll('.suggestions button').forEach(el => el.onclick = () => { promptBox.value = el.textContent; send(); });
+$('#sendBtn').onclick = send;
+promptBox.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+promptBox.addEventListener('input', () => { promptBox.style.height = 'auto'; promptBox.style.height = Math.min(promptBox.scrollHeight, 120) + 'px'; });
+
+// Existing visual effects and global announcement.
+window.addEventListener('load', () => setTimeout(() => $('#loader')?.classList.add('hide'), 900));
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); observer.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 90 + 'ms'; observer.observe(el); });
+} else document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
+(async () => {
+  let announcement = '';
+  try { const r = await fetch('/api/public-config'); const d = await r.json(); announcement = d.announcement || ''; } catch {}
+  if (!announcement) { try { announcement = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}').announcement || ''; } catch {} }
+  if (announcement) { $('#announcement').textContent = announcement; $('#announcement').classList.add('show'); }
+})();
+
+// Restore the most recent chat on startup.
+if (!activeChatId) createNewChat(); else renderMessages();
