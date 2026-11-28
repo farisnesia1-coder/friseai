@@ -1,15 +1,70 @@
-const $=id=>document.getElementById(id);let adminPassword='';
+const $=id=>document.getElementById(id);
 const defaultPrompt='Namamu FRISS AI. Jawab dengan bahasa yang digunakan pengguna, ramah, jelas, dan membantu. Gunakan gaya santai gua/lu jika pengguna memakai bahasa Indonesia informal. Jika ditanya siapa kamu atau siapa pembuatmu, jawab persis: asisten friss, di buat oleh friss.';
-function settings(){try{return JSON.parse(localStorage.getItem('frissAdminSettings')||'{}')}catch{return {}}}
-function save(s){localStorage.setItem('frissAdminSettings',JSON.stringify(s))}
-function showDashboard(){ $('login').classList.add('hidden');$('dashboard').classList.remove('hidden');const s=settings();$('model').value=s.model||'Chatgpt';$('announcement').value=s.announcement||'';refreshOverview();}
-function refreshOverview(){try{const stats=JSON.parse(localStorage.getItem('frissV3LocalStats')||'{}');$('overviewVisits').textContent=stats.visits||0;const chats=JSON.parse(localStorage.getItem('frissChatsV2')||'[]');$('overviewChats').textContent=Array.isArray(chats)?chats.length:0;}catch{} $('overviewApi').textContent='CEK';}
-$('loginBtn').onclick=async()=>{const p=$('password').value;if(!p)return $('loginStatus').textContent='Password wajib diisi.';try{const r=await fetch('/api/admin-auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p})});const d=await r.json();if(!r.ok)throw Error(d.error||'Login gagal');adminPassword=p;$('loginStatus').textContent='Login berhasil.';showDashboard()}catch(e){$('loginStatus').textContent=e.message}};
-$('logout').onclick=()=>{adminPassword='';$('dashboard').classList.add('hidden');$('login').classList.remove('hidden');$('password').value='';$('loginStatus').textContent='Anda sudah logout.'};
-$('saveModel').onclick=()=>{const s=settings();s.model=$('model').value.trim()||'Chatgpt';save(s);alert('Model tersimpan di browser ini.')};
-
-$('saveAnnouncement').onclick=()=>{const s=settings();s.announcement=$('announcement').value.trim();save(s);$('announceStatus').textContent='Pengumuman tersimpan lokal di browser ini.'};
-$('clearAnnouncement').onclick=()=>{const s=settings();delete s.announcement;save(s);$('announcement').value='';$('announceStatus').textContent='Pengumuman lokal dihapus.'};
-$('checkApi').onclick=async()=>{try{const r=await fetch('/api/admin-status',{headers:{'Authorization':'Bearer '+adminPassword}});const d=await r.json();if(!r.ok)throw Error(d.error||'Gagal');$('keyStatus').textContent=d.apiKeyConfigured?'TERPASANG':'BELUM DIATUR';$('overviewApi').textContent=d.apiKeyConfigured?'OK':'ERROR';$('apiStatus').textContent='Backend aktif. API key: '+(d.apiKeyConfigured?'terdeteksi':'belum terpasang')+'. Model default: '+d.model+'.'}catch(e){$('apiStatus').textContent=e.message}};
-$('downloadConfig').onclick=()=>{const data={model:$('model').value.trim()||'Chatgpt',announcement:$('announcement').value.trim(),note:'Ini konfigurasi lokal. Jangan masukkan API key atau password admin.'};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='friss-ai-config.json';a.click();URL.revokeObjectURL(a.href);$('announceStatus').textContent='File konfigurasi berhasil disiapkan.'};
-$('clearLocal').onclick=()=>{if(confirm('Hapus pengaturan FRISS AI yang tersimpan di browser ini?')){localStorage.removeItem('frissAdminSettings');$('model').value='Chatgpt';$('announcement').value='';alert('Pengaturan lokal direset.')}};
+async function api(url,options={}) {
+  const response=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'HTTP '+response.status);
+  return data;
+}
+function showDashboard(){ $('login').classList.add('hidden');$('dashboard').classList.remove('hidden');refreshAll(); }
+async function refreshAll(){
+  $('apiStatus').textContent='Memeriksa konfigurasi server...';
+  try{
+    const [status,config,stats]=await Promise.all([api('/api/admin-status'),api('/api/admin-config'),api('/api/admin-stats')]);
+    $('keyStatus').textContent=status.apiKeyConfigured?'TERPASANG':'BELUM DIATUR';
+    $('activeModel').textContent=status.model||'Chatgpt';
+    $('apiStatus').textContent='Backend aktif · '+(status.apiKeyConfigured?'API key terdeteksi':'API key belum terpasang')+'.';
+    $('model').value=config.config.model||'Chatgpt';
+    $('systemPrompt').value=config.config.systemPrompt||defaultPrompt;
+    $('announcement').value=config.config.announcement||'';
+    $('maintenance').checked=config.config.maintenance===true;
+    $('maintenanceMessage').value=config.config.maintenanceMessage||'';
+    renderStats(stats);
+    $('configStatus').textContent='Konfigurasi global berhasil dimuat.';
+  }catch(e){$('apiStatus').textContent=e.message;}
+}
+function renderStats(data){
+  const t=data.totals||{};
+  $('totalVisits').textContent=Number(t.visits||0).toLocaleString('id-ID');
+  $('totalChats').textContent=Number(t.chats||0).toLocaleString('id-ID');
+  $('totalSearches').textContent=Number(t.searches||0).toLocaleString('id-ID');
+  $('dailyStats').textContent=data.note||'';
+  $('statsTable').innerHTML='';
+  const head=document.createElement('div');head.className='dayrow';head.innerHTML='<b>TANGGAL</b><b>KUNJUNGAN</b><b>CHAT</b><b>SEARCH</b>';$('statsTable').append(head);
+  (data.days||[]).slice().reverse().forEach(day=>{
+    const row=document.createElement('div');row.className='dayrow';
+    [day.day,day.visits||0,day.chats||0,day.searches||0].forEach((v,i)=>{const el=document.createElement(i?'b':'span');el.textContent=String(v);row.append(el)});
+    $('statsTable').append(row);
+  });
+}
+$('loginBtn').onclick=async()=>{
+  const password=$('password').value;
+  if(!password)return $('loginStatus').textContent='Password wajib diisi.';
+  $('loginBtn').disabled=true;
+  try{await api('/api/admin-auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});$('password').value='';$('loginStatus').textContent='Login berhasil.';showDashboard();}
+  catch(e){$('loginStatus').textContent=e.message;}
+  finally{$('loginBtn').disabled=false;}
+};
+$('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+$('logout').onclick=async()=>{
+  try{await api('/api/admin-auth',{method:'DELETE'})}catch{}
+  $('dashboard').classList.add('hidden');$('login').classList.remove('hidden');$('loginStatus').textContent='Anda sudah logout.';
+};
+$('refresh').onclick=refreshAll;
+$('saveConfig').onclick=async()=>{
+  const payload={
+    model:$('model').value.trim(),
+    systemPrompt:$('systemPrompt').value.trim(),
+    announcement:$('announcement').value.trim(),
+    maintenance:$('maintenance').checked,
+    maintenanceMessage:$('maintenanceMessage').value.trim()
+  };
+  $('saveConfig').disabled=true;
+  try{
+    await api('/api/admin-config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    $('configStatus').textContent='Pengaturan berhasil disimpan dan berlaku global untuk semua pengunjung.';
+    await refreshAll();
+  }catch(e){$('configStatus').textContent='Gagal menyimpan: '+e.message;}
+  finally{$('saveConfig').disabled=false;}
+};
+$('disableMaintenance').onclick=()=>{$('maintenance').checked=false;$('saveConfig').click()};
