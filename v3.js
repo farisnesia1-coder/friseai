@@ -26,7 +26,10 @@
     <button class="v3-btn" id="v3File">＋ Dokumen</button>\n    <button class="v3-btn" id="v3Search" aria-pressed="false">⌕ Web Search OFF</button>
     <button class="v3-btn" id="v3Voice">🎙 Voice</button>
     <button class="v3-btn" id="v3Code">⌘ Code Playground</button>
-    <button class="v3-btn" id="v3Export">↓ Export chat</button>
+    <button class="v3-btn" id="v3Memory">Memory</button>
+    <button class="v3-btn" id="v3Share">Bagikan</button>
+    <button class="v3-btn" id="v3Export">↓ TXT</button>
+    <button class="v3-btn" id="v3PDF">PDF</button>
     <input class="v3-file" id="v3FileInput" type="file" accept=".txt,.md,.csv,.json,.pdf">
   `;
   composer.parentNode.insertBefore(toolbar, composer);
@@ -97,7 +100,45 @@
     fileInput.value='';
   };
 
+  // Local memory: stays in this browser and is sent only with this user's chat requests.
+  const memoryKey='frissUserMemoryV1';
+  window.frissGetMemory=()=>{try{return localStorage.getItem(memoryKey)||''}catch{return ''}};
+  const memoryModal=document.createElement('div');
+  memoryModal.className='v3-modal';
+  memoryModal.innerHTML='<section class="v3-dialog" style="max-width:560px"><div class="v3-dialog-head"><b>Memory FRISS AI</b><button class="v3-btn" id="v3MemoryClose">Tutup ✕</button></div><p style="font-size:12px;line-height:1.5">Catatan ini tersimpan hanya di browser/perangkat ini. Jangan masukkan password atau data sensitif. Memory akan disertakan sebagai konteks saat chat.</p><textarea id="v3MemoryText" maxlength="4000" placeholder="Contoh: Aku sedang belajar C++ dan suka penjelasan singkat..."></textarea><div class="v3-tools" style="padding-left:0"><button class="v3-btn" id="v3MemorySave">Simpan memory</button><button class="v3-btn" id="v3MemoryClear">Hapus memory</button></div></section>';
+  document.body.append(memoryModal);
+  $('#v3Memory').onclick=()=>{ $('#v3MemoryText').value=window.frissGetMemory(); memoryModal.classList.add('open'); };
+  $('#v3MemoryClose').onclick=()=>memoryModal.classList.remove('open');
+  $('#v3MemorySave').onclick=()=>{const value=$('#v3MemoryText').value.trim();try{localStorage.setItem(memoryKey,value);memoryModal.classList.remove('open');toast('Memory disimpan di perangkat ini.')}catch{toast('Penyimpanan browser penuh.')}};
+  $('#v3MemoryClear').onclick=()=>{try{localStorage.removeItem(memoryKey);$('#v3MemoryText').value='';toast('Memory lokal dihapus.')}catch{}};
+
+  // Create an expiring public snapshot only after the user explicitly shares a chat.
+  $('#v3Share').onclick=async()=>{
+    const chat=typeof currentChat==='function'?currentChat():null;
+    if(!chat?.messages?.length)return toast('Belum ada percakapan untuk dibagikan.');
+    if(!confirm('Link ini dapat dibuka siapa saja yang memilikinya. Bagikan hanya chat yang tidak berisi data pribadi. Lanjutkan?'))return;
+    const button=$('#v3Share');button.disabled=true;
+    try{
+      const response=await fetch('/api/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:chat.title||'Percakapan FRISS AI',messages:chat.messages.map(m=>({role:m.role==='user'?'user':'assistant',text:String(m.text||'').slice(0,12000)})).slice(-100)})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Gagal membuat link.');
+      const url=location.origin+'/share.html?id='+encodeURIComponent(data.id);
+      await navigator.clipboard.writeText(url);
+      toast('Link chat disalin. Berlaku 30 hari.');
+    }catch(e){toast(e.message)}
+    finally{button.disabled=false}
+  };
+
   // Export current conversation to TXT or print-to-PDF.
+  $('#v3PDF').onclick=()=>{
+    const chat=typeof currentChat==='function'?currentChat():null;
+    if(!chat?.messages?.length)return toast('Belum ada percakapan untuk diekspor.');
+    window.print();
+  };
+  const printStyle=document.createElement('style');
+  printStyle.textContent='@media print{body{background:#fff!important}.top,.hero,.tools,.sectionhead,.composer,.v3-tools,.suggestions,.foot,.chathead,.announcement,.loader,.toast,.msg-actions{display:none!important}.wrap{max-width:none!important;padding:0!important}.chatpanel{border:0!important;box-shadow:none!important}.messages{height:auto!important;overflow:visible!important;background:#fff!important}.msg{break-inside:avoid;max-width:100%!important}.bubble{box-shadow:none!important;border:1px solid #777!important}}';
+  document.head.append(printStyle);
+
   $('#v3Export').onclick=()=>{
     const chat=typeof currentChat==='function'?currentChat():null;
     const records=chat?.messages||[];
