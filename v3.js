@@ -7,12 +7,6 @@
   // Keep the original roomy chat viewport; only refine message widths.
   const layout = document.createElement('style');
   layout.textContent = `
-    .messages{height:430px!important;min-height:320px;max-height:none;overflow-y:auto;flex:initial;padding:18px;gap:13px}
-    .msg{max-width:min(96%,900px)}
-    .bubble{width:100%;overflow-wrap:anywhere}
-    .msg.user{max-width:88%;align-self:flex-end}
-    .msg.ai{max-width:88%;width:fit-content;align-self:flex-start}
-    .msg.ai .bubble{width:fit-content;max-width:100%}
     .v3-tools{display:flex;gap:7px;flex-wrap:wrap;padding:9px 12px;border-top:1px dashed #b9ad96;background:#fffdf5}
     .v3-btn{border:2px solid var(--ink);border-radius:10px;padding:7px 10px;background:#fff;font:600 11px 'Space Grotesk';box-shadow:2px 2px 0 var(--ink)}
     .v3-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
@@ -22,7 +16,7 @@
     .v3-dialog textarea{width:100%;min-height:180px;background:white}
     .v3-preview{width:100%;height:55vh;border:2px solid var(--ink);background:white;border-radius:10px}
     .v3-file{display:none}
-    @media(max-width:650px){.messages{max-height:58vh;min-height:100px}.msg.ai{max-width:100%}.msg.user{max-width:92%}.v3-preview{height:48vh}}
+    @media(max-width:650px){.v3-preview{height:48vh}}
   `;
   document.head.append(layout);
 
