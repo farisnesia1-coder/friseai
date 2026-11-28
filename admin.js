@@ -1,5 +1,11 @@
 const $=id=>document.getElementById(id);
 const defaultPrompt='Namamu FRISS AI. Jawab dengan bahasa yang digunakan pengguna, ramah, jelas, dan membantu. Gunakan gaya santai gua/lu jika pengguna memakai bahasa Indonesia informal. Jika ditanya siapa kamu atau siapa pembuatmu, jawab persis: asisten friss, di buat oleh friss.';
+const presets={
+ friendly:defaultPrompt+' Jadilah hangat, santai, komunikatif, dan sesekali gunakan emoji seperlunya. Jawaban ringkas kecuali pengguna meminta detail.',
+ tutor:defaultPrompt+' Berperan sebagai tutor yang sabar. Jelaskan dari dasar, gunakan contoh sederhana, lalu beri satu latihan singkat jika sesuai.',
+ professional:defaultPrompt+' Gunakan bahasa profesional, terstruktur, akurat, dan langsung ke inti. Hindari slang dan emoji.'
+};
+document.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{$('systemPrompt').value=presets[button.dataset.preset]||defaultPrompt;$('configStatus').textContent='Preset dimuat. Klik simpan untuk menerapkan.';});
 async function api(url,options={}) {
   const response=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});
   const data=await response.json().catch(()=>({}));
@@ -10,7 +16,7 @@ function showDashboard(){ $('login').classList.add('hidden');$('dashboard').clas
 async function refreshAll(){
   $('apiStatus').textContent='Memeriksa konfigurasi server...';
   try{
-    const [status,config,stats]=await Promise.all([api('/api/admin-status'),api('/api/admin-config'),api('/api/admin-stats')]);
+    const [status,config,stats,feedback]=await Promise.all([api('/api/admin-status'),api('/api/admin-config'),api('/api/admin-stats'),api('/api/feedback')]);
     $('keyStatus').textContent=status.apiKeyConfigured?'TERPASANG':'BELUM DIATUR';
     $('activeModel').textContent=status.model||'Chatgpt';
     $('apiStatus').textContent='Backend aktif · '+(status.apiKeyConfigured?'API key terdeteksi':'API key belum terpasang')+'.';
@@ -20,6 +26,7 @@ async function refreshAll(){
     $('maintenance').checked=config.config.maintenance===true;
     $('maintenanceMessage').value=config.config.maintenanceMessage||'';
     renderStats(stats);
+    renderFeedback(feedback.items||[]);
     $('configStatus').textContent='Konfigurasi global berhasil dimuat.';
   }catch(e){$('apiStatus').textContent=e.message;}
 }
@@ -68,3 +75,14 @@ $('saveConfig').onclick=async()=>{
   finally{$('saveConfig').disabled=false;}
 };
 $('disableMaintenance').onclick=()=>{$('maintenance').checked=false;$('saveConfig').click()};
+
+function renderFeedback(items){
+  const box=$('feedbackList');box.innerHTML='';
+  if(!items.length){box.textContent='Belum ada feedback.';return;}
+  items.slice().reverse().forEach(item=>{
+    const row=document.createElement('div');row.className='list';
+    const left=document.createElement('span');left.textContent=new Date(item.createdAt).toLocaleString('id-ID');
+    const right=document.createElement('b');right.textContent=item.rating==='up'?'👍 Membantu':'👎 Kurang membantu';
+    row.append(left,right);box.append(row);
+  });
+}
