@@ -18,7 +18,7 @@ export async function removeKey(key) {
 }
 export async function incrementDaily(field, amount = 1) {
   const day = new Date().toISOString().slice(0, 10);
-  const key = \`stats/\${day}.json\`;
+  const key = `stats/${day}.json`;
   const data = await readJSON(key, { day, visits: 0, chats: 0, searches: 0, updatedAt: Date.now() });
   data[field] = Math.max(0, Number(data[field] || 0) + amount);
   data.updatedAt = Date.now();
@@ -31,7 +31,7 @@ export async function getDailyStats(days = 7) {
     const d = new Date();
     d.setUTCDate(d.getUTCDate() - i);
     const day = d.toISOString().slice(0, 10);
-    rows.push(await readJSON(\`stats/\${day}.json\`, { day, visits: 0, chats: 0, searches: 0 }));
+    rows.push(await readJSON(`stats/${day}.json`, { day, visits: 0, chats: 0, searches: 0 }));
   }
   return rows.reverse();
 }
@@ -71,7 +71,7 @@ export async function isAdmin(request) {
   const cookie = request.headers.get("Cookie") || "";
   const match = cookie.match(/(?:^|;\s*)friss_admin=([a-f0-9]{48,80})(?:;|$)/);
   if (!match) return false;
-  const session = await readJSON(\`sessions/\${match[1]}.json\`);
+  const session = await readJSON(`sessions/${match[1]}.json`);
   if (!session || session.expiresAt < Date.now()) return false;
   return true;
 }
