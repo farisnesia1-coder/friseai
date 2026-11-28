@@ -12,6 +12,9 @@ export async function onRequest({ request, env }) {
   if (!await allowRate(`limits/chat_${address}.json`, 12, 60_000)) {
     return json({ error: { message: "Terlalu banyak pesan dalam satu menit. Tunggu sebentar lalu coba lagi." } }, 429);
   }
+  if (!await allowRate("limits/global_chat.json", 18, 60_000)) {
+    return json({ error: { message: "FRISS AI sedang ramai. Coba lagi sebentar." } }, 429);
+  }
 
   let raw;
   try { raw = await request.text(); } catch { return json({ error: { message: "Request tidak dapat dibaca." } }, 400); }
@@ -19,7 +22,7 @@ export async function onRequest({ request, env }) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return json({ error: { message: "Body JSON tidak valid." } }, 400); }
   if (!Array.isArray(payload?.messages) || payload.messages.length === 0 || payload.messages.length > 100) {
-    return json({ error: { message: "Jumlah pesan tidak valid (1–40 pesan)." } }, 400);
+    return json({ error: { message: "Jumlah pesan tidak valid (1–100 pesan)." } }, 400);
   }
 
   let totalText = 0;
