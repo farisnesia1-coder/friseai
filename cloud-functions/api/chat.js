@@ -9,7 +9,7 @@ export async function onRequest({ request, env }) {
   if (config.maintenance === true) return json({ error: { message: config.maintenanceMessage || "FRISS AI sedang maintenance." }, maintenance: true }, 503);
 
   const address = await hashText(getClientAddress(request));
-  if (!await allowRate(\`limits/chat_\${address}.json\`, 12, 60_000)) {
+  if (!await allowRate(`limits/chat_${address}.json`, 12, 60_000)) {
     return json({ error: { message: "Terlalu banyak pesan dalam satu menit. Tunggu sebentar lalu coba lagi." } }, 429);
   }
 
@@ -51,7 +51,7 @@ export async function onRequest({ request, env }) {
   try {
     const upstream = await fetch("https://enrai.web.id/v1/chat/completions", {
       method: "POST",
-      headers: { Authorization: \`Bearer \${env.ENRAI_API_KEY}\`, "Content-Type": "application/json", Accept: "application/json" },
+      headers: { Authorization: `Bearer ${env.ENRAI_API_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ model: config.model || "Chatgpt", messages, temperature: 0.7 }),
       signal: controller.signal
     });
