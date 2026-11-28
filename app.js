@@ -228,9 +228,9 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
       const searchResponse = await fetch('/api/search?q=' + encodeURIComponent(userText), { signal: activeController.signal });
       const searchData = await searchResponse.json().catch(() => ({}));
       if (!searchResponse.ok) throw new Error(searchData.error || 'Pencarian web gagal.');
-      const sources = (searchData.results || []).map((item, i) => '[' + (i + 1) + '] ' + item.title + '\\n' + item.url + '\\n' + (item.snippet || '')).join('\\n\\n');
+      const sources = (searchData.results || []).map((item, i) => '[' + (i + 1) + '] ' + item.title + '\n' + item.url + '\n' + (item.snippet || '')).join('\n\n');
       const last = requestMessages[requestMessages.length - 1];
-      const context = '\\n\\nKONTEKS HASIL PENCARIAN WEB (gunakan sebagai sumber, jangan mengarang isi halaman):\\n' + (sources || 'Tidak ada hasil pencarian yang ditemukan.');
+      const context = '\n\nKONTEKS HASIL PENCARIAN WEB (gunakan sebagai sumber, jangan mengarang isi halaman):\n' + (sources || 'Tidak ada hasil pencarian yang ditemukan.');
       if (Array.isArray(last.content)) last.content.push({ type: 'text', text: context });
       else last.content += context;
     }
