@@ -258,10 +258,12 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
 }
 
 async function send() {
+  if (window.frissMaintenance === true) return toast('FRISS AI sedang maintenance.');
   if (isGenerating) return;
   const text = promptBox.value.trim();
   if (!text && !selectedFile) return;
   const file = selectedFile;
+  const useWebSearch = window.frissWebSearchEnabled === true;
   if (file && (!file.type.startsWith('image/') || file.size > 3 * 1024 * 1024)) {
     toast(file.size > 3 * 1024 * 1024 ? 'Ukuran foto maksimal 3 MB.' : 'Pilih file gambar.'); return;
   }
@@ -269,7 +271,8 @@ async function send() {
   const shownText = text || 'Tolong analisis gambar ini.';
   addRecord('user', shownText, file?.name || '');
   promptBox.value = ''; promptBox.style.height = 'auto'; clearPhoto();
-  await requestAI(chat, file, shownText);
+  if (typeof window.setFrissSearchMode === 'function') window.setFrissSearchMode(false);
+  await requestAI(chat, file, shownText, useWebSearch);
 }
 async function regenerate(index) {
   if (isGenerating) return;
