@@ -166,6 +166,8 @@ function renderMessages() {
         const edit = document.createElement('button'); edit.className = 'v2-action edit'; edit.textContent = 'Edit'; edit.onclick = () => editMessage(index); actions.append(edit);
       } else {
         const copy = document.createElement('button'); copy.className = 'v2-action'; copy.textContent = 'Copy'; copy.onclick = () => copyText(m.text); actions.append(copy);
+        const up = document.createElement('button'); up.className = 'v2-action'; up.textContent = '👍'; up.title = 'Jawaban membantu'; up.onclick = () => sendFeedback(m.id, 'up'); actions.append(up);
+        const down = document.createElement('button'); down.className = 'v2-action'; down.textContent = '👎'; down.title = 'Jawaban kurang membantu'; down.onclick = () => sendFeedback(m.id, 'down'); actions.append(down);
         if (index === chat.messages.length - 1 || chat.messages.slice(index + 1).every(x => x.role !== 'user')) {
           const regen = document.createElement('button'); regen.className = 'v2-action regen'; regen.textContent = '↻ Regenerate'; regen.onclick = () => regenerate(index); actions.append(regen);
         }
@@ -189,7 +191,16 @@ function editMessage(index) {
   toast('Pesan siap diedit. Kirim ulang setelah selesai.');
 }
 
-function showTyping() {
+
+async function sendFeedback(messageId, rating) {
+  try {
+    const response = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId, rating }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Gagal mengirim feedback.');
+    toast('Makasih! Feedback terkirim.');
+  } catch (error) { toast(error.message); }
+}
+\nfunction showTyping() {
   const el = document.createElement('div'); el.className = 'msg ai'; el.id = 'v2Typing';
   el.innerHTML = '<div class="bubble typing"><i></i><i></i><i></i></div><div class="meta">FRISS AI · MENGETIK</div>';
   messagesEl.append(el); messagesEl.scrollTop = messagesEl.scrollHeight; return el;
@@ -237,7 +248,7 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
     const saved = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}');
     const response = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: requestMessages, model: saved.model || 'Chatgpt' }),
+      body: JSON.stringify({ messages: requestMessages, model: saved.model || 'Chatgpt', memory: window.frissGetMemory ? window.frissGetMemory() : '' }),
       signal: activeController.signal
     });
     const data = await response.json().catch(() => ({}));
