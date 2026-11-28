@@ -30,8 +30,7 @@ function saveChats() {
 }
 function currentChat() { return chats.find(c => c.id === activeChatId); }
 function defaultPrompt() {
-  const saved = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}');
-  return saved.systemPrompt || 'Namamu FRISS AI. Jawab dengan bahasa yang digunakan pengguna, ramah, jelas, dan membantu. Gunakan gaya santai gua/lu jika pengguna memakai bahasa Indonesia informal. Jika ditanya siapa kamu atau siapa pembuatmu, jawab persis: asisten friss, di buat oleh friss.';
+  return 'Namamu FRISS AI. Jawab dengan bahasa yang digunakan pengguna, ramah, jelas, dan membantu.';
 }
 function toast(text) {
   const el = $('#toast');
@@ -246,10 +245,9 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
       if (Array.isArray(last.content)) last.content.push({ type: 'text', text: context });
       else last.content += context;
     }
-    const saved = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}');
     const response = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: requestMessages, model: saved.model || 'Chatgpt', memory: window.frissGetMemory ? window.frissGetMemory() : '' }),
+      body: JSON.stringify({ messages: requestMessages }),
       signal: activeController.signal
     });
     const data = await response.json().catch(() => ({}));
