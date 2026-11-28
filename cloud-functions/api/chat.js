@@ -48,9 +48,7 @@ export async function onRequest({ request, env }) {
   }
   if (totalText > 65_000) return json({ error: { message: "Riwayat percakapan terlalu panjang. Mulai chat baru." } }, 413);
 
-  const memory = typeof payload.memory === "string" ? payload.memory.trim().slice(0, 4000) : "";
-  const systemPrompt = (config.systemPrompt || "Namamu FRISS AI. Jawab dengan ramah dan jelas.")
-    + (memory ? "\n\nMEMORI PENGGUNA (konteks privat dari browser pengguna; gunakan hanya bila relevan):\n" + memory : "");
+  const systemPrompt = config.systemPrompt || "Namamu FRISS AI. Jawab dengan ramah dan jelas.";
   const messages = [{ role: "system", content: systemPrompt }, ...safeMessages];
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 50_000);
