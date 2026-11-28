@@ -16,7 +16,7 @@ export async function onRequest({ request }) {
   const q = (url.searchParams.get("q") || "").trim().slice(0, 180);
   if (q.length < 2) return json({ error: "Masukkan kata kunci pencarian." }, 400);
   const ip = await hashText(getClientAddress(request));
-  if (!await allowRate(\`limits/search_\${ip}.json\`, 10, 60_000)) {
+  if (!await allowRate(`limits/search_${ip}.json`, 10, 60_000)) {
     return json({ error: "Batas pencarian tercapai. Coba sebentar lagi." }, 429);
   }
   try {
