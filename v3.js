@@ -23,7 +23,7 @@
   const toolbar = document.createElement('div');
   toolbar.className = 'v3-tools';
   toolbar.innerHTML = `
-    <button class="v3-btn" id="v3File">＋ Dokumen</button>
+    <button class="v3-btn" id="v3File">＋ Dokumen</button>\n    <button class="v3-btn" id="v3Search" aria-pressed="false">⌕ Web Search OFF</button>
     <button class="v3-btn" id="v3Voice">🎙 Voice</button>
     <button class="v3-btn" id="v3Code">⌘ Code Playground</button>
     <button class="v3-btn" id="v3Export">↓ Export chat</button>
@@ -41,6 +41,23 @@
   modal.addEventListener('click',e=>{if(e.target===modal)modal.classList.remove('open')});
   $('#v3Run').onclick=()=>{frame.srcdoc=codeInput.value};
   $('#v3Copy').onclick=async()=>{try{await navigator.clipboard.writeText(codeInput.value);toast('Kode disalin')}catch{toast('Tidak bisa menyalin kode')}};
+
+  // Optional web search mode: attach live search results to the next prompt.
+  window.frissWebSearchEnabled = false;
+  window.setFrissSearchMode = enabled => {
+    window.frissWebSearchEnabled = !!enabled;
+    const button = $('#v3Search');
+    if (button) {
+      button.textContent = enabled ? '⌕ Web Search ON' : '⌕ Web Search OFF';
+      button.style.background = enabled ? 'var(--mint)' : '#fff';
+      button.setAttribute('aria-pressed', String(!!enabled));
+    }
+  };
+  $('#v3Search').onclick = () => {
+    const enabled = !window.frissWebSearchEnabled;
+    window.setFrissSearchMode(enabled);
+    toast(enabled ? 'Web Search aktif untuk pesan berikutnya.' : 'Web Search dimatikan.');
+  };
 
   // Voice input via browser speech recognition (availability depends on browser/device).
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
