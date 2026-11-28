@@ -1,6 +1,7 @@
-const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
-export async function onRequest({request,env}) {
-  const auth=request.headers.get("Authorization")||"";
-  if(!env.ADMIN_PASSWORD || auth!==`Bearer ${env.ADMIN_PASSWORD}`) return new Response(JSON.stringify({error:"Tidak diizinkan"}),{status:401,headers});
-  return new Response(JSON.stringify({apiKeyConfigured:!!env.ENRAI_API_KEY,model:"Chatgpt"}),{status:200,headers});
+import { getConfig, isAdmin, json } from "../lib/store.js";
+export async function onRequest({ request, env }) {
+  if (request.method !== "GET") return json({ error: "Method tidak diizinkan." }, 405);
+  if (!await isAdmin(request)) return json({ error: "Tidak diizinkan." }, 401);
+  const config = await getConfig();
+  return json({ apiKeyConfigured: !!env.ENRAI_API_KEY, adminPasswordConfigured: !!env.ADMIN_PASSWORD, model: config.model, maintenance: config.maintenance, storage: "EdgeOne Blob" });
 }
