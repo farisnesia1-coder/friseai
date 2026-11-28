@@ -200,7 +200,8 @@ async function sendFeedback(messageId, rating) {
     toast('Makasih! Feedback terkirim.');
   } catch (error) { toast(error.message); }
 }
-\nfunction showTyping() {
+
+function showTyping() {
   const el = document.createElement('div'); el.className = 'msg ai'; el.id = 'v2Typing';
   el.innerHTML = '<div class="bubble typing"><i></i><i></i><i></i></div><div class="meta">FRISS AI · MENGETIK</div>';
   messagesEl.append(el); messagesEl.scrollTop = messagesEl.scrollHeight; return el;
