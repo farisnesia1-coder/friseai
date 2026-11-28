@@ -20,7 +20,7 @@ async function refreshAll(){
     $('keyStatus').textContent=status.apiKeyConfigured?'TERPASANG':'BELUM DIATUR';
     $('activeModel').textContent=status.model||'Chatgpt';
     $('apiStatus').textContent='Backend aktif · '+(status.apiKeyConfigured?'API key terdeteksi':'API key belum terpasang')+'.';
-    $('model').value=config.config.model||'Chatgpt';
+    await loadModels(config.config.model||'Chatgpt');
     $('systemPrompt').value=config.config.systemPrompt||defaultPrompt;
     $('announcement').value=config.config.announcement||'';
     $('maintenance').checked=config.config.maintenance===true;
@@ -58,6 +58,22 @@ $('logout').onclick=async()=>{
   $('dashboard').classList.add('hidden');$('login').classList.remove('hidden');$('loginStatus').textContent='Anda sudah logout.';
 };
 $('refresh').onclick=refreshAll;
+async function loadModels(selected='Chatgpt'){
+  const select=$('model');
+  try{
+    const data=await api('/api/admin-models');
+    const models=Array.isArray(data.models)?data.models:[];
+    select.innerHTML='';
+    models.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;select.append(option)});
+    if(!models.includes(selected)){const option=document.createElement('option');option.value=selected;option.textContent=selected+' (tersimpan)';select.append(option)}
+    select.value=selected;
+  }catch(e){
+    if(!select.options.length)select.innerHTML='<option value="Chatgpt">Chatgpt</option>';
+    select.value=selected;
+    $('apiStatus').textContent='Daftar model gagal dimuat: '+e.message;
+  }
+}
+$('refreshModels').onclick=()=>loadModels($('model').value);
 $('saveConfig').onclick=async()=>{
   const payload={
     model:$('model').value.trim(),
