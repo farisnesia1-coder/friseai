@@ -207,7 +207,7 @@ function stopGeneration() { if (activeController) { activeController.abort(); ac
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
 }
-async function requestAI(chat, imageFile = null, userText = '') {
+async function requestAI(chat, imageFile = null, userText = '', useWebSearch = false) {
   const typing = showTyping();
   setGenerating(true);
   activeController = new AbortController();
@@ -223,6 +223,16 @@ async function requestAI(chat, imageFile = null, userText = '') {
         { type: 'text', text: userText || 'Tolong analisis gambar ini.' },
         { type: 'image_url', image_url: { url: dataUrl } }
       ];
+    }
+    if (useWebSearch && userText) {
+      const searchResponse = await fetch('/api/search?q=' + encodeURIComponent(userText), { signal: activeController.signal });
+      const searchData = await searchResponse.json().catch(() => ({}));
+      if (!searchResponse.ok) throw new Error(searchData.error || 'Pencarian web gagal.');
+      const sources = (searchData.results || []).map((item, i) => '[' + (i + 1) + '] ' + item.title + '\\n' + item.url + '\\n' + (item.snippet || '')).join('\\n\\n');
+      const last = requestMessages[requestMessages.length - 1];
+      const context = '\\n\\nKONTEKS HASIL PENCARIAN WEB (gunakan sebagai sumber, jangan mengarang isi halaman):\\n' + (sources || 'Tidak ada hasil pencarian yang ditemukan.');
+      if (Array.isArray(last.content)) last.content.push({ type: 'text', text: context });
+      else last.content += context;
     }
     const saved = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}');
     const response = await fetch('/api/chat', {
@@ -297,8 +307,19 @@ if ('IntersectionObserver' in window) {
 } else document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
 (async () => {
   let announcement = '';
-  try { const r = await fetch('/api/public-config'); const d = await r.json(); announcement = d.announcement || ''; } catch {}
-  if (!announcement) { try { announcement = JSON.parse(localStorage.getItem('frissAdminSettings') || '{}').announcement || ''; } catch {} }
+  try {
+    const r = await fetch('/api/public-config', { cache: 'no-store' });
+    const d = await r.json();
+    announcement = d.announcement || '';
+    if (d.maintenance === true) {
+      window.frissMaintenance = true;
+      announcement = (d.maintenanceMessage || 'FRISS AI sedang dalam pemeliharaan.') + (announcement ? ' — ' + announcement : '');
+      promptBox.disabled = true;
+      promptBox.placeholder = 'FRISS AI sedang maintenance...';
+      $('#sendBtn').disabled = true;
+      $('#uploadBtn').disabled = true;
+    }
+  } catch {}
   if (announcement) { $('#announcement').textContent = announcement; $('#announcement').classList.add('show'); }
 })();
 
