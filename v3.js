@@ -4,11 +4,10 @@
   const messages = $('#messages'), composer = $('.composer'), promptBox = $('#prompt');
   if (!messages || !composer || !promptBox) return;
 
-  // Adaptive conversation height: no forced 430px empty room.
+  // Keep the original roomy chat viewport; only refine message widths.
   const layout = document.createElement('style');
   layout.textContent = `
-    .messages{height:auto!important;min-height:120px;max-height:min(62vh,680px);overflow-y:auto;flex:0 1 auto;padding:14px;gap:11px}
-    .chatpanel{display:flex;flex-direction:column}
+    .messages{height:430px!important;min-height:320px;max-height:none;overflow-y:auto;flex:initial;padding:18px;gap:13px}
     .msg{max-width:min(96%,900px)}
     .bubble{width:100%;overflow-wrap:anywhere}
     .msg.user{max-width:88%;align-self:flex-end}
