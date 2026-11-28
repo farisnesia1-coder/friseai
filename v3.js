@@ -11,7 +11,8 @@
     .msg{max-width:min(96%,900px)}
     .bubble{width:100%;overflow-wrap:anywhere}
     .msg.user{max-width:88%;align-self:flex-end}
-    .msg.ai{max-width:100%;width:100%;align-self:stretch}
+    .msg.ai{max-width:88%;width:fit-content;align-self:flex-start}
+    .msg.ai .bubble{width:fit-content;max-width:100%}
     .v3-tools{display:flex;gap:7px;flex-wrap:wrap;padding:9px 12px;border-top:1px dashed #b9ad96;background:#fffdf5}
     .v3-btn{border:2px solid var(--ink);border-radius:10px;padding:7px 10px;background:#fff;font:600 11px 'Space Grotesk';box-shadow:2px 2px 0 var(--ink)}
     .v3-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
