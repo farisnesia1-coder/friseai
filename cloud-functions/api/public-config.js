@@ -1,5 +1,12 @@
-const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*"};
-export async function onRequest({request,env}) {
-  if(request.method!=="GET") return new Response(JSON.stringify({error:"Method tidak diizinkan"}),{status:405,headers});
-  return new Response(JSON.stringify({announcement:env.FRISS_ANNOUNCEMENT||""}),{status:200,headers});
+import { getConfig, incrementDaily, json } from "../lib/store.js";
+export async function onRequest({ request }) {
+  if (request.method !== "GET") return json({ error: "Method tidak diizinkan." }, 405);
+  const config = await getConfig();
+  try { await incrementDaily("visits"); } catch {}
+  return json({
+    announcement: config.announcement || "",
+    maintenance: config.maintenance === true,
+    maintenanceMessage: config.maintenanceMessage || "",
+    model: config.model || "Chatgpt"
+  });
 }
