@@ -7,7 +7,9 @@
   // Keep the original roomy chat viewport; only refine message widths.
   const layout = document.createElement('style');
   layout.textContent = `
-    .v3-tools{display:flex;gap:7px;flex-wrap:wrap;padding:9px 12px;border-top:1px dashed #b9ad96;background:#fffdf5}
+    .v3-tools{position:relative;display:flex;align-items:center;padding:8px 12px;border-top:1px dashed #b9ad96;background:#fffdf5}
+    .v3-menu{display:none;position:absolute;left:12px;bottom:calc(100% + 7px);z-index:30;width:min(260px,calc(100vw - 48px));padding:8px;background:#fffdf5;border:2px solid var(--ink);border-radius:13px;box-shadow:4px 4px 0 var(--ink);grid-template-columns:1fr;gap:7px}
+    .v3-menu.open{display:grid}.v3-menu .v3-btn{text-align:left;width:100%}.v3-menu-toggle{min-width:94px}
     .v3-btn{border:2px solid var(--ink);border-radius:10px;padding:7px 10px;background:#fff;font:600 11px 'Space Grotesk';box-shadow:2px 2px 0 var(--ink)}
     .v3-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
     .v3-modal{position:fixed;inset:0;z-index:80;background:#17171799;display:none;align-items:center;justify-content:center;padding:14px}
@@ -23,16 +25,36 @@
   const toolbar = document.createElement('div');
   toolbar.className = 'v3-tools';
   toolbar.innerHTML = `
-    <button class="v3-btn" id="v3File">＋ Dokumen</button>\n    <button class="v3-btn" id="v3Search" aria-pressed="false">⌕ Web Search OFF</button>
-    <button class="v3-btn" id="v3Voice">🎙 Voice</button>
-    <button class="v3-btn" id="v3Code">⌘ Code Playground</button>
-    <button class="v3-btn" id="v3Memory">Memory</button>
-    <button class="v3-btn" id="v3Share">Bagikan</button>
-    <button class="v3-btn" id="v3Export">↓ TXT</button>
-    <button class="v3-btn" id="v3PDF">PDF</button>
+    <button class="v3-btn v3-menu-toggle" id="v3MenuToggle" aria-expanded="false">＋ Fitur</button>
+    <div class="v3-menu" id="v3Menu">
+      <button class="v3-btn" id="v3File">Dokumen</button>
+      <button class="v3-btn" id="v3Search" aria-pressed="false">Web Search OFF</button>
+      <button class="v3-btn" id="v3Voice">Voice</button>
+      <button class="v3-btn" id="v3Code">Code Playground</button>
+      <button class="v3-btn" id="v3Share">Bagikan chat</button>
+      <button class="v3-btn" id="v3Export">Ekspor TXT</button>
+      <button class="v3-btn" id="v3PDF">Cetak / PDF</button>
+    </div>
     <input class="v3-file" id="v3FileInput" type="file" accept=".txt,.md,.csv,.json,.pdf">
   `;
   composer.parentNode.insertBefore(toolbar, composer);
+  const menu = $('#v3Menu'), menuToggle = $('#v3MenuToggle');
+  menuToggle.onclick = () => {
+    const open = menu.classList.toggle('open');
+    menuToggle.setAttribute('aria-expanded', String(open));
+  };
+  toolbar.addEventListener('click', event => {
+    if (event.target.closest('.v3-menu .v3-btn')) {
+      menu.classList.remove('open');
+      menuToggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('click', event => {
+    if (!toolbar.contains(event.target)) {
+      menu.classList.remove('open');
+      menuToggle.setAttribute('aria-expanded', 'false');
+    }
+  });
 
   const modal = document.createElement('div');
   modal.className='v3-modal';
@@ -99,18 +121,6 @@
     }catch(e){toast('Gagal membaca dokumen: '+e.message)}
     fileInput.value='';
   };
-
-  // Local memory: stays in this browser and is sent only with this user's chat requests.
-  const memoryKey='frissUserMemoryV1';
-  window.frissGetMemory=()=>{try{return localStorage.getItem(memoryKey)||''}catch{return ''}};
-  const memoryModal=document.createElement('div');
-  memoryModal.className='v3-modal';
-  memoryModal.innerHTML='<section class="v3-dialog" style="max-width:560px"><div class="v3-dialog-head"><b>Memory FRISS AI</b><button class="v3-btn" id="v3MemoryClose">Tutup ✕</button></div><p style="font-size:12px;line-height:1.5">Catatan ini tersimpan hanya di browser/perangkat ini. Jangan masukkan password atau data sensitif. Memory akan disertakan sebagai konteks saat chat.</p><textarea id="v3MemoryText" maxlength="4000" placeholder="Contoh: Aku sedang belajar C++ dan suka penjelasan singkat..."></textarea><div class="v3-tools" style="padding-left:0"><button class="v3-btn" id="v3MemorySave">Simpan memory</button><button class="v3-btn" id="v3MemoryClear">Hapus memory</button></div></section>';
-  document.body.append(memoryModal);
-  $('#v3Memory').onclick=()=>{ $('#v3MemoryText').value=window.frissGetMemory(); memoryModal.classList.add('open'); };
-  $('#v3MemoryClose').onclick=()=>memoryModal.classList.remove('open');
-  $('#v3MemorySave').onclick=()=>{const value=$('#v3MemoryText').value.trim();try{localStorage.setItem(memoryKey,value);memoryModal.classList.remove('open');toast('Memory disimpan di perangkat ini.')}catch{toast('Penyimpanan browser penuh.')}};
-  $('#v3MemoryClear').onclick=()=>{try{localStorage.removeItem(memoryKey);$('#v3MemoryText').value='';toast('Memory lokal dihapus.')}catch{}};
 
   // Create an expiring public snapshot only after the user explicitly shares a chat.
   $('#v3Share').onclick=async()=>{
