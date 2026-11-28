@@ -18,13 +18,13 @@ export async function onRequest({ request, env }) {
   if (raw.length > 5_500_000) return json({ error: { message: "Request terlalu besar. Maksimal sekitar 5 MB." } }, 413);
   let payload;
   try { payload = JSON.parse(raw); } catch { return json({ error: { message: "Body JSON tidak valid." } }, 400); }
-  if (!Array.isArray(payload?.messages) || payload.messages.length === 0 || payload.messages.length > 40) {
+  if (!Array.isArray(payload?.messages) || payload.messages.length === 0 || payload.messages.length > 100) {
     return json({ error: { message: "Jumlah pesan tidak valid (1–40 pesan)." } }, 400);
   }
 
   let totalText = 0;
   const safeMessages = [];
-  for (const message of payload.messages) {
+  for (const message of payload.messages.slice(-40)) {
     if (!message || !["user", "assistant", "system"].includes(message.role)) return json({ error: { message: "Role pesan tidak valid." } }, 400);
     if (message.role === "system") continue;
     if (typeof message.content === "string") {
