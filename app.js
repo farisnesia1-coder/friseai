@@ -224,7 +224,22 @@ function setGenerating(value) {
 }
 function stopGeneration() { if (activeController) { activeController.abort(); activeController = null; toast('Generasi dihentikan.'); } }
 
-function fileToDataUrl(file) {
+async function fileToDataUrl(file) {
+  // Downscale large photos before sending them to the vision model.
+  if (typeof createImageBitmap === 'function' && file.size > 1_200_000) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      return canvas.toDataURL('image/jpeg', 0.84);
+    } catch {}
+  }
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
 }
 async function requestAI(chat, imageFile = null, userText = '', useWebSearch = false) {
