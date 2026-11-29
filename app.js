@@ -45,7 +45,7 @@ function escapeHtml(value) {
 }
 function renderRichText(target, value) {
   const source = String(value || '');
-  const parts = source.split(/```([\\w#+.-]*)\\n?([\\s\\S]*?)```/g);
+  const parts = source.split(/```([\${ch}#+.-]*)\${ch}?([\${ch}\\S]*?)```/g);
   target.innerHTML = '';
   for (let i = 0; i < parts.length; i += 3) {
     const plain = parts[i] || '';
@@ -57,9 +57,9 @@ function renderRichText(target, value) {
       const head = document.createElement('div'); head.className = 'friss-code-head';
       const lang = document.createElement('span'); lang.textContent = language;
       const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'friss-code-copy'; copy.textContent = 'Salin';
-      copy.onclick = () => copyText(code.replace(/\\n$/, ''));
+      copy.onclick = () => copyText(code.replace(/\${ch}$/, ''));
       head.append(lang, copy);
-      const pre = document.createElement('pre'); const codeEl = document.createElement('code'); codeEl.textContent = code.replace(/\\n$/, ''); pre.append(codeEl);
+      const pre = document.createElement('pre'); const codeEl = document.createElement('code'); codeEl.textContent = code.replace(/\${ch}$/, ''); pre.append(codeEl);
       block.append(head, pre); target.append(block);
     }
   }
@@ -316,7 +316,7 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\\r?\\n/); buffer = lines.pop() || '';
+        const lines = buffer.split(/\\r?\${ch}/); buffer = lines.pop() || '';
         for (const line of lines) {
           if (!line.startsWith('data:')) continue;
           const raw = line.slice(5).trim();
