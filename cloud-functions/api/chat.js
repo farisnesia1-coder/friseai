@@ -48,7 +48,10 @@ export async function onRequest({ request, env }) {
   }
   if (totalText > 65_000) return json({ error: { message: "Riwayat percakapan terlalu panjang. Mulai chat baru." } }, 413);
 
-  const systemPrompt = config.systemPrompt || "Namamu FRISS AI. Jawab dengan ramah dan jelas.";
+  let systemPrompt = config.systemPrompt || "Namamu FRISS AI. Jawab dengan ramah dan jelas.";
+  if (payload.mode === "coding") {
+    systemPrompt += "\\n\\nMODE CODING ASSISTANT AKTIF\\n- Bantu pengguna memahami, merancang, menulis, meninjau, dan memperbaiki kode secara akurat.\\n- Berikan solusi lengkap yang bisa dijalankan bila diminta, sertakan nama file dan langkah penerapan yang relevan.\\n- Jelaskan penyebab error berdasarkan bukti yang tersedia; jangan mengarang hasil eksekusi atau mengaku sudah menguji kode.\\n- Perhatikan keamanan, validasi input, privasi, dan kompatibilitas perangkat.\\n- Jangan mengubah kebutuhan atau struktur proyek yang sudah ada tanpa alasan; tanyakan hanya jika informasi penting memang kurang.";
+  }
   const messages = [{ role: "system", content: systemPrompt }, ...safeMessages];
   const candidates = [...new Set([config.model || "Chatgpt", config.fallbackModel].filter(Boolean))];
   let lastResponse = null;
