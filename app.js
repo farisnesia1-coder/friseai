@@ -376,6 +376,15 @@ async function send() {
   if (window.frissMaintenance === true) return toast('FRISS AI sedang maintenance.');
   if (isGenerating) return;
   const text = promptBox.value.trim();
+
+  // Shortcut khusus untuk membuka dashboard admin.
+  // Halaman admin tetap menggunakan sistem login yang sudah ada.
+  if (!selectedFile && /^\/admin$/i.test(text)) {
+    promptBox.value = '';
+    window.location.assign('/admin.html');
+    return;
+  }
+
   if (!text && !selectedFile) return;
   const file = selectedFile;
   const useWebSearch = window.frissWebSearchEnabled === true;
