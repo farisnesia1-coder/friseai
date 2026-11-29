@@ -45,23 +45,26 @@ function escapeHtml(value) {
 }
 function renderRichText(target, value) {
   const source = String(value || '');
-  const parts = source.split(/```([\${ch}#+.-]*)\${ch}?([\${ch}\\S]*?)```/g);
   target.innerHTML = '';
-  for (let i = 0; i < parts.length; i += 3) {
-    const plain = parts[i] || '';
-    if (plain) { const span = document.createElement('span'); span.textContent = plain; target.append(span); }
-    if (i + 1 < parts.length) {
-      const language = parts[i + 1] || 'code';
-      const code = parts[i + 2] || '';
-      const block = document.createElement('div'); block.className = 'friss-code-block';
-      const head = document.createElement('div'); head.className = 'friss-code-head';
-      const lang = document.createElement('span'); lang.textContent = language;
-      const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'friss-code-copy'; copy.textContent = 'Salin';
-      copy.onclick = () => copyText(code.replace(/\${ch}$/, ''));
-      head.append(lang, copy);
-      const pre = document.createElement('pre'); const codeEl = document.createElement('code'); codeEl.textContent = code.replace(/\${ch}$/, ''); pre.append(codeEl);
-      block.append(head, pre); target.append(block);
-    }
+  let cursor = 0;
+  while (cursor < source.length) {
+    const open = source.indexOf('```', cursor);
+    if (open < 0) { const span = document.createElement('span'); span.textContent = source.slice(cursor); target.append(span); break; }
+    if (open > cursor) { const span = document.createElement('span'); span.textContent = source.slice(cursor, open); target.append(span); }
+    const lineEnd = source.indexOf('\n', open + 3);
+    const close = lineEnd < 0 ? -1 : source.indexOf('```', lineEnd + 1);
+    if (lineEnd < 0 || close < 0) { const span = document.createElement('span'); span.textContent = source.slice(open); target.append(span); break; }
+    const language = source.slice(open + 3, lineEnd).trim() || 'code';
+    const code = source.slice(lineEnd + 1, close).replace(/\n$/, '');
+    const block = document.createElement('div'); block.className = 'friss-code-block';
+    const head = document.createElement('div'); head.className = 'friss-code-head';
+    const lang = document.createElement('span'); lang.textContent = language;
+    const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'friss-code-copy'; copy.textContent = 'Salin';
+    copy.onclick = () => copyText(code);
+    head.append(lang, copy);
+    const pre = document.createElement('pre'); const codeEl = document.createElement('code'); codeEl.textContent = code; pre.append(codeEl);
+    block.append(head, pre); target.append(block);
+    cursor = close + 3;
   }
 }
 function formatTime(value) {
