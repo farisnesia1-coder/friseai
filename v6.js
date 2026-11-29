@@ -6,7 +6,7 @@
   if (!prompt || !sendButton || !headActions || window.__frissV6Loaded) return;
   window.__frissV6Loaded = true;
   const css = document.createElement('style');
-  css.textContent = \`
+  css.textContent = `
     .v6-launch{border:2px solid var(--ink);border-radius:10px;background:var(--pink);padding:7px 10px;font:700 11px 'Space Grotesk';box-shadow:2px 2px 0 var(--ink)}
     .v6-overlay{position:fixed;inset:0;z-index:88;background:#17171799;display:none;align-items:center;justify-content:center;padding:12px}
     .v6-overlay.open{display:flex}.v6-window{width:min(900px,100%);max-height:90vh;overflow:auto;background:var(--paper);border:3px solid var(--ink);border-radius:18px;box-shadow:7px 7px 0 var(--ink);padding:15px}
@@ -28,7 +28,7 @@
     .v6-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
     .v6-note{font:10px 'DM Mono';line-height:1.5;opacity:.65;margin-top:10px}
     @media(max-width:600px){.v6-groups{grid-template-columns:1fr}.v6-items{grid-template-columns:repeat(2,minmax(0,1fr))}.v6-window{padding:11px;max-height:94vh}}
-  \`;
+  `;
   const groups = [
     {name:'AI INTELLIGENCE',items:[
       ['AI Agent','Menyelesaikan tugas kompleks dengan rencana dan tahapan.','agent'],
@@ -61,11 +61,11 @@
   ];
   const overlay = document.createElement('div');
   overlay.className = 'v6-overlay';
-  overlay.innerHTML = \`<section class="v6-window" role="dialog" aria-modal="true" aria-label="FRISS AI V6 Studio">
+  overlay.innerHTML = `<section class="v6-window" role="dialog" aria-modal="true" aria-label="FRISS AI V6 Studio">
     <div class="v6-top"><div><h2>FRISS AI V6 Studio</h2><div class="v6-sub">20 MODUL TERINTEGRASI · ALL IN ONE</div></div><button class="v6-close" id="v6Close">Tutup ✕</button></div>
     <div class="v6-groups" id="v6Groups"></div><div class="v6-view" id="v6View"></div>
     <div class="v6-note">Modul AI mengirim instruksi ke chat FRISS. Task Manager dan Workspace menyimpan data secara lokal di browser. Pencarian dan voice bergantung pada layanan serta dukungan perangkat.</div>
-  </section>\`;
+  </section>`;
   document.body.append(overlay);
   const groupsEl = $('#v6Groups', overlay), view = $('#v6View', overlay);
   const taskKey = 'frissV6Tasks';
