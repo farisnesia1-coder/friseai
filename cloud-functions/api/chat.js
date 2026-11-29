@@ -74,7 +74,7 @@ export async function onRequest({ request, env }) {
         return new Response(body, { status: upstream.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
       }
       lastResponse = { body, status: upstream.status };
-      if (upstream.status < 500 && upstream.status !== 429) break;
+      if ([400, 401, 403, 413].includes(upstream.status)) break;
     } catch (e) {
       lastError = e;
     } finally { clearTimeout(timeout); }
