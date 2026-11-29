@@ -315,25 +315,44 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      const extractContent = packet => {
+        const choice = packet?.choices?.[0];
+        let piece = choice?.delta?.content ?? choice?.message?.content ?? packet?.output_text ?? '';
+        if (Array.isArray(piece)) piece = piece.map(part => typeof part === 'string' ? part : (part?.text || part?.content || '')).join('');
+        return typeof piece === 'string' ? piece : '';
+      };
+      const consumeEvent = eventText => {
+        const data = eventText.split(/\\r?\\n/)
+          .filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).trim())
+          .join('\\n');
+        if (!data || data === '[DONE]') return;
+        try {
+          const packet = JSON.parse(data);
+          const piece = extractContent(packet);
+          if (piece) {
+            answerText += piece;
+            typing.querySelector('.bubble').textContent = answerText;
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        } catch {}
+      };
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\\r?\${ch}/); buffer = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const raw = line.slice(5).trim();
-          if (!raw || raw === '[DONE]') continue;
-          try {
-            const packet = JSON.parse(raw);
-            const piece = packet.choices?.[0]?.delta?.content ?? packet.choices?.[0]?.message?.content ?? '';
-            if (typeof piece === 'string' && piece) { answerText += piece; typing.querySelector('.bubble').textContent = answerText; messagesEl.scrollTop = messagesEl.scrollHeight; }
-          } catch {}
-        }
+        const events = buffer.split(/\\r?\\n\\r?\\n/);
+        buffer = events.pop() || '';
+        for (const eventText of events) consumeEvent(eventText);
       }
-      if (buffer.startsWith('data:')) {
-        const raw = buffer.slice(5).trim();
-        if (raw && raw !== '[DONE]') try { const packet = JSON.parse(raw); answerText += packet.choices?.[0]?.delta?.content || ''; } catch {}
+      buffer += decoder.decode();
+      if (buffer.trim()) consumeEvent(buffer);
+      // Some compatible gateways label the response as SSE but return one JSON object.
+      if (!answerText.trim() && buffer.trim()) {
+        try {
+          const parsed = JSON.parse(buffer.trim());
+          answerText = extractContent(parsed);
+        } catch {}
       }
     } else {
       const data = await response.json().catch(() => ({}));
