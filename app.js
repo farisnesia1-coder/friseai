@@ -46,6 +46,14 @@ function escapeHtml(value) {
 function formatTime(value) {
   return new Date(value || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 }
+function speakAnswer(text) {
+  if (!('speechSynthesis' in window)) return toast('Voice output belum didukung browser ini.');
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 12000));
+  utterance.lang = 'id-ID'; utterance.rate = 1; utterance.pitch = 1;
+  window.speechSynthesis.speak(utterance);
+}
+window.frissSpeak = speakAnswer;
 
 // Add the V2 history drawer and action styling without changing the original visual identity.
 const style = document.createElement('style');
@@ -165,6 +173,7 @@ function renderMessages() {
         const edit = document.createElement('button'); edit.className = 'v2-action edit'; edit.textContent = 'Edit'; edit.onclick = () => editMessage(index); actions.append(edit);
       } else {
         const copy = document.createElement('button'); copy.className = 'v2-action'; copy.textContent = 'Copy'; copy.onclick = () => copyText(m.text); actions.append(copy);
+        const speak = document.createElement('button'); speak.className = 'v2-action'; speak.textContent = '▶ Dengarkan'; speak.onclick = () => speakAnswer(m.text); actions.append(speak);
         const up = document.createElement('button'); up.className = 'v2-action'; up.textContent = '👍'; up.title = 'Jawaban membantu'; up.onclick = () => sendFeedback(m.id, 'up'); actions.append(up);
         const down = document.createElement('button'); down.className = 'v2-action'; down.textContent = '👎'; down.title = 'Jawaban kurang membantu'; down.onclick = () => sendFeedback(m.id, 'down'); actions.append(down);
         if (index === chat.messages.length - 1 || chat.messages.slice(index + 1).every(x => x.role !== 'user')) {
@@ -247,7 +256,7 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
     }
     const response = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: requestMessages }),
+      body: JSON.stringify({ messages: requestMessages, mode: window.frissCodingModeEnabled === true ? 'coding' : 'chat' }),
       signal: activeController.signal
     });
     const data = await response.json().catch(() => ({}));
@@ -333,7 +342,17 @@ if ('IntersectionObserver' in window) {
       $('#uploadBtn').disabled = true;
     }
   } catch {}
-  if (announcement) { $('#announcement').textContent = announcement; $('#announcement').classList.add('show'); }
+  if (announcement) {
+    const dismissed = localStorage.getItem('frissDismissedAnnouncement');
+    if (dismissed !== announcement) {
+      $('#announcementText').textContent = announcement;
+      $('#announcement').classList.add('show');
+      $('#announcementClose').onclick = () => {
+        localStorage.setItem('frissDismissedAnnouncement', announcement);
+        $('#announcement').classList.remove('show');
+      };
+    }
+  }
 })();
 
 // Restore the most recent chat on startup.
