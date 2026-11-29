@@ -322,10 +322,10 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
         return typeof piece === 'string' ? piece : '';
       };
       const consumeEvent = eventText => {
-        const data = eventText.split(/\\r?\\n/)
+        const data = eventText.split(/\r?\n/)
           .filter(line => line.startsWith('data:'))
           .map(line => line.slice(5).trim())
-          .join('\\n');
+          .join('\n');
         if (!data || data === '[DONE]') return;
         try {
           const packet = JSON.parse(data);
@@ -341,7 +341,7 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split(/\\r?\\n\\r?\\n/);
+        const events = buffer.split(/\r?\n\r?\n/);
         buffer = events.pop() || '';
         for (const eventText of events) consumeEvent(eventText);
       }
