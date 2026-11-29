@@ -68,16 +68,20 @@
     const next={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:(chat.title||'Percakapan')+' · Cabang',createdAt:Date.now(),updatedAt:Date.now(),messages:messagesCopy};
     chats.unshift(next);activeChatId=next.id;saveChats();renderMessages();toast('Cabang chat baru dibuat.');
   }};
-  const observer=new MutationObserver(()=>{
+  function decorateBranchButtons(){
     const rows=[...messages.querySelectorAll('.msg.ai')];
     rows.forEach(row=>{
       if(row.dataset.v5Branch==='1'||row.id==='v2Typing')return;
+      const actions=row.querySelector('.msg-actions');
+      if(!actions)return;
       const index=[...messages.children].indexOf(row);
       const button=document.createElement('button');button.className='v5-btn v5-branch';button.textContent='Buat cabang';
       button.onclick=()=>window.frissV5?.branchFromMessage(index);
-      const actions=row.querySelector('.msg-actions');if(actions)actions.append(button);
+      actions.append(button);
       row.dataset.v5Branch='1';
     });
-  });
+  }
+  const observer=new MutationObserver(decorateBranchButtons);
   observer.observe(messages,{childList:true,subtree:true});
+  decorateBranchButtons();
 })();
