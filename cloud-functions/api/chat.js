@@ -62,12 +62,17 @@ export async function onRequest({ request, env }) {
     try {
       const upstream = await fetch("https://enrai.web.id/v1/chat/completions", {
         method: "POST",
-        headers: { Authorization: `Bearer ${env.ENRAI_API_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ model: candidates[index], messages, temperature: 0.7 }),
+        headers: { Authorization: `Bearer ${env.ENRAI_API_KEY}`, "Content-Type": "application/json", Accept: "text/event-stream, application/json" },
+        body: JSON.stringify({ model: candidates[index], messages, temperature: 0.7, stream: true }),
         signal: controller.signal
       });
-      const body = await upstream.text();
       if (upstream.ok) {
+        const type = upstream.headers.get("content-type") || "";
+        if (type.includes("text/event-stream") && upstream.body) {
+          try { await incrementDaily("chats"); } catch {}
+          return new Response(upstream.body, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Access-Control-Allow-Origin": "*" } });
+        }
+        const body = await upstream.text();
         try {
           const parsed = JSON.parse(body);
           const used = Number(parsed?.usage?.total_tokens || 0);
@@ -76,6 +81,7 @@ export async function onRequest({ request, env }) {
         } catch { try { await incrementDaily("chats"); } catch {} }
         return new Response(body, { status: upstream.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
       }
+      const body = await upstream.text();
       lastResponse = { body, status: upstream.status };
       if ([400, 401, 403, 413].includes(upstream.status)) break;
     } catch (e) {
