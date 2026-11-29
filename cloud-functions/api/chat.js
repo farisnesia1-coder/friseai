@@ -52,6 +52,9 @@ export async function onRequest({ request, env }) {
   if (payload.mode === "coding") {
     systemPrompt += "\\n\\nMODE CODING ASSISTANT AKTIF\\n- Bantu pengguna memahami, merancang, menulis, meninjau, dan memperbaiki kode secara akurat.\\n- Berikan solusi lengkap yang bisa dijalankan bila diminta, sertakan nama file dan langkah penerapan yang relevan.\\n- Jelaskan penyebab error berdasarkan bukti yang tersedia; jangan mengarang hasil eksekusi atau mengaku sudah menguji kode.\\n- Perhatikan keamanan, validasi input, privasi, dan kompatibilitas perangkat.\\n- Jangan mengubah kebutuhan atau struktur proyek yang sudah ada tanpa alasan; tanyakan hanya jika informasi penting memang kurang.";
   }
+  if (payload.mode === "context") {
+    systemPrompt += "\\n\\nMODE CONTEXT INTELLIGENCE AKTIF\\n- Gunakan percakapan yang tersedia sebagai konteks utama dan jaga kesinambungan topik.\\n- Perhatikan keputusan, istilah, batasan, dan detail yang sudah disebutkan dalam percakapan ini.\\n- Jika konteks tidak tersedia atau tidak jelas, akui dan minta klarifikasi singkat.\\n- Jangan mengaku memiliki ingatan permanen atau menyimpan data pribadi di luar percakapan.";
+  }
   const messages = [{ role: "system", content: systemPrompt }, ...safeMessages];
   const candidates = [...new Set([config.model || "Chatgpt", config.fallbackModel].filter(Boolean))];
   let lastResponse = null;
