@@ -75,11 +75,13 @@ async function loadModels(selected='Chatgpt',fallback=''){
     models.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;fallbackSelect.append(option)});
     if(!models.includes(selected)){const option=document.createElement('option');option.value=selected;option.textContent=selected+' (tersimpan)';select.append(option)}
     select.value=selected;
+    if(fallback&&!models.includes(fallback)){const option=document.createElement('option');option.value=fallback;option.textContent=fallback+' (tersimpan)';fallbackSelect.append(option)}
     fallbackSelect.value=fallback;
   }catch(e){
     if(!select.options.length)select.innerHTML='<option value="Chatgpt">Chatgpt</option>';
     select.value=selected;
     fallbackSelect.innerHTML='<option value="">Nonaktif</option>';
+    if(fallback){const option=document.createElement('option');option.value=fallback;option.textContent=fallback+' (tersimpan)';fallbackSelect.append(option)}
     fallbackSelect.value=fallback;
     $('apiStatus').textContent='Daftar model gagal dimuat: '+e.message;
   }
