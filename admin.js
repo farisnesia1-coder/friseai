@@ -76,6 +76,7 @@ async function loadModels(selected='Chatgpt'){
   }
 }
 $('refreshModels').onclick=()=>loadModels($('model').value);
+$('savePrompt').onclick=()=>$('saveConfig').click();
 $('saveConfig').onclick=async()=>{
   const payload={
     model:$('model').value.trim(),
