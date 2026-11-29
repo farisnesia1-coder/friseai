@@ -29,6 +29,7 @@
     .v6-note{font:10px 'DM Mono';line-height:1.5;opacity:.65;margin-top:10px}
     @media(max-width:600px){.v6-groups{grid-template-columns:1fr}.v6-items{grid-template-columns:repeat(2,minmax(0,1fr))}.v6-window{padding:11px;max-height:94vh}}
   `;
+  document.head.append(css);
   const groups = [
     {name:'AI INTELLIGENCE',items:[
       ['AI Agent','Menyelesaikan tugas kompleks dengan rencana dan tahapan.','agent'],
