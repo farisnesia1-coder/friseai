@@ -43,6 +43,27 @@ function toast(text) {
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+function renderRichText(target, value) {
+  const source = String(value || '');
+  const parts = source.split(/```([\\w#+.-]*)\\n?([\\s\\S]*?)```/g);
+  target.innerHTML = '';
+  for (let i = 0; i < parts.length; i += 3) {
+    const plain = parts[i] || '';
+    if (plain) { const span = document.createElement('span'); span.textContent = plain; target.append(span); }
+    if (i + 1 < parts.length) {
+      const language = parts[i + 1] || 'code';
+      const code = parts[i + 2] || '';
+      const block = document.createElement('div'); block.className = 'friss-code-block';
+      const head = document.createElement('div'); head.className = 'friss-code-head';
+      const lang = document.createElement('span'); lang.textContent = language;
+      const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'friss-code-copy'; copy.textContent = 'Salin';
+      copy.onclick = () => copyText(code.replace(/\\n$/, ''));
+      head.append(lang, copy);
+      const pre = document.createElement('pre'); const codeEl = document.createElement('code'); codeEl.textContent = code.replace(/\\n$/, ''); pre.append(codeEl);
+      block.append(head, pre); target.append(block);
+    }
+  }
+}
 function formatTime(value) {
   return new Date(value || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 }
@@ -74,6 +95,11 @@ style.textContent = `
 .v2-chat-date{display:block;font:9px 'DM Mono';opacity:.65;margin-top:3px}
 .v2-item-btn{padding:5px 7px;box-shadow:none}
 .msg-actions{display:flex;gap:5px;flex-wrap:wrap;margin:6px 2px 0}
+.friss-code-block{margin:10px 0;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:#171717;color:#f5f5f5;white-space:normal}
+.friss-code-head{display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:#303030;color:#eee;font:10px 'DM Mono';text-transform:uppercase}
+.friss-code-copy{border:1px solid #ddd;border-radius:7px;padding:4px 9px;background:var(--mint);color:#171717;font:700 10px 'Space Grotesk'}
+.friss-code-block pre{margin:0;padding:12px;overflow:auto;white-space:pre;max-width:100%;font:12px/1.55 'DM Mono',monospace}
+.friss-code-block code{font:inherit;color:inherit}
 .v2-action{padding:5px 8px;font-size:10px;box-shadow:2px 2px 0 var(--ink)}
 .v2-action.edit{background:var(--yellow)}.v2-action.regen{background:var(--mint)}
 .v2-stop{background:var(--pink)!important}
@@ -166,7 +192,9 @@ function renderMessages() {
     chat.messages.forEach((m, index) => {
       const wrap = document.createElement('div'); wrap.className = 'msg ' + (m.role === 'user' ? 'user' : 'ai');
       if (m.imageName) { const label = document.createElement('div'); label.className = 'meta'; label.textContent = 'GAMBAR: ' + m.imageName; wrap.append(label); }
-      const bubble = document.createElement('div'); bubble.className = 'bubble'; bubble.textContent = m.text; wrap.append(bubble);
+      const bubble = document.createElement('div'); bubble.className = 'bubble';
+      if (m.role === 'assistant') renderRichText(bubble, m.text); else bubble.textContent = m.text;
+      wrap.append(bubble);
       const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = (m.role === 'user' ? 'YOU' : 'FRISS AI') + ' · ' + formatTime(m.time); wrap.append(meta);
       const actions = document.createElement('div'); actions.className = 'msg-actions';
       if (m.role === 'user') {
@@ -177,7 +205,7 @@ function renderMessages() {
         const up = document.createElement('button'); up.className = 'v2-action'; up.textContent = '👍'; up.title = 'Jawaban membantu'; up.onclick = () => sendFeedback(m.id, 'up'); actions.append(up);
         const down = document.createElement('button'); down.className = 'v2-action'; down.textContent = '👎'; down.title = 'Jawaban kurang membantu'; down.onclick = () => sendFeedback(m.id, 'down'); actions.append(down);
         if (index === chat.messages.length - 1 || chat.messages.slice(index + 1).every(x => x.role !== 'user')) {
-          const regen = document.createElement('button'); regen.className = 'v2-action regen'; regen.textContent = '↻ Regenerate'; regen.onclick = () => regenerate(index); actions.append(regen);
+          const regen = document.createElement('button'); regen.className = 'v2-action regen'; regen.textContent = String(m.text || '').startsWith('Maaf, ada kendala:') ? '↻ Coba lagi' : '↻ Regenerate'; regen.onclick = () => regenerate(index); actions.append(regen);
         }
       }
       wrap.append(actions); messagesEl.append(wrap);
@@ -274,11 +302,42 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
       body: JSON.stringify({ messages: requestMessages, mode: window.frissCodingModeEnabled === true ? 'coding' : 'chat' }),
       signal: activeController.signal
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error?.message || 'HTTP ' + response.status);
-    const answer = data.choices?.[0]?.message?.content;
-    if (!answer) throw new Error('Respons AI kosong atau format tidak dikenali.');
-    const answerText = typeof answer === 'string' ? answer : JSON.stringify(answer);
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData?.error?.message || 'HTTP ' + response.status);
+    }
+    let answerText = '';
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('text/event-stream') && response.body?.getReader) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\\r?\\n/); buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const raw = line.slice(5).trim();
+          if (!raw || raw === '[DONE]') continue;
+          try {
+            const packet = JSON.parse(raw);
+            const piece = packet.choices?.[0]?.delta?.content ?? packet.choices?.[0]?.message?.content ?? '';
+            if (typeof piece === 'string' && piece) { answerText += piece; typing.querySelector('.bubble').textContent = answerText; messagesEl.scrollTop = messagesEl.scrollHeight; }
+          } catch {}
+        }
+      }
+      if (buffer.startsWith('data:')) {
+        const raw = buffer.slice(5).trim();
+        if (raw && raw !== '[DONE]') try { const packet = JSON.parse(raw); answerText += packet.choices?.[0]?.delta?.content || ''; } catch {}
+      }
+    } else {
+      const data = await response.json().catch(() => ({}));
+      const answer = data.choices?.[0]?.message?.content;
+      if (answer) answerText = typeof answer === 'string' ? answer : JSON.stringify(answer);
+    }
+    if (!answerText.trim()) throw new Error('Respons AI kosong atau format tidak dikenali.');
     chat.messages.push({ id: uid(), role: 'assistant', text: answerText, time: Date.now() });
     chat.updatedAt = Date.now(); saveChats();
     typing.remove(); renderMessages();
