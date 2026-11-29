@@ -27,15 +27,16 @@
   toolbar.innerHTML = `
     <button class="v3-btn v3-menu-toggle" id="v3MenuToggle" aria-expanded="false">＋ Fitur</button>
     <div class="v3-menu" id="v3Menu">
-      <button class="v3-btn" id="v3File">Dokumen</button>
+      <button class="v3-btn" id="v3File">Dokumen (PDF/DOCX/XLSX)</button>
       <button class="v3-btn" id="v3Search" aria-pressed="false">Web Search OFF</button>
-      <button class="v3-btn" id="v3Voice">Voice</button>
+      <button class="v3-btn" id="v3Voice">Voice input</button>
+      <button class="v3-btn" id="v3Coding" aria-pressed="false">Coding mode OFF</button>
       <button class="v3-btn" id="v3Code">Code Playground</button>
       <button class="v3-btn" id="v3Share">Bagikan chat</button>
       <button class="v3-btn" id="v3Export">Ekspor TXT</button>
       <button class="v3-btn" id="v3PDF">Cetak / PDF</button>
     </div>
-    <input class="v3-file" id="v3FileInput" type="file" accept=".txt,.md,.csv,.json,.pdf">
+    <input class="v3-file" id="v3FileInput" type="file" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,.xls">
   `;
   composer.parentNode.insertBefore(toolbar, composer);
   const menu = $('#v3Menu'), menuToggle = $('#v3MenuToggle');
@@ -66,6 +67,25 @@
   modal.addEventListener('click',e=>{if(e.target===modal)modal.classList.remove('open')});
   $('#v3Run').onclick=()=>{frame.srcdoc=codeInput.value};
   $('#v3Copy').onclick=async()=>{try{await navigator.clipboard.writeText(codeInput.value);toast('Kode disalin')}catch{toast('Tidak bisa menyalin kode')}};
+
+  // Coding mode is a request-level mode; it does not change the global system prompt.
+  window.frissCodingModeEnabled = false;
+  $('#v3Coding').onclick = () => {
+    window.frissCodingModeEnabled = !window.frissCodingModeEnabled;
+    const enabled = window.frissCodingModeEnabled;
+    $('#v3Coding').textContent = enabled ? 'Coding mode ON' : 'Coding mode OFF';
+    $('#v3Coding').style.background = enabled ? 'var(--mint)' : '#fff';
+    $('#v3Coding').setAttribute('aria-pressed', String(enabled));
+    toast(enabled ? 'Coding Assistant aktif untuk chat berikutnya.' : 'Coding Assistant dimatikan.');
+  };
+
+  // Text-to-speech output is attached to AI message actions by app.js.
+  window.frissSpeak = window.frissSpeak || (text => {
+    if (!('speechSynthesis' in window)) return toast('Voice output belum didukung browser ini.');
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 12000));
+    utterance.lang = 'id-ID'; window.speechSynthesis.speak(utterance);
+  });
 
   // Optional web search mode: attach live search results to the next prompt.
   window.frissWebSearchEnabled = false;
@@ -105,7 +125,8 @@
     if(file.size>8*1024*1024){toast('Dokumen maksimal 8 MB.');fileInput.value='';return}
     try{
       let content='';
-      if(file.type==='application/pdf'||file.name.toLowerCase().endsWith('.pdf')){
+      const lowerName = file.name.toLowerCase();
+      if(file.type==='application/pdf'||lowerName.endsWith('.pdf')){
         if(!window.pdfjsLib){
           await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=resolve;s.onerror=reject;document.head.append(s)});
           window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -113,6 +134,18 @@
         const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
         const pages=[];for(let n=1;n<=Math.min(pdf.numPages,30);n++){const page=await pdf.getPage(n);const text=await page.getTextContent();pages.push(text.items.map(x=>x.str).join(' '))}
         content=pages.join('\n\n');
+      }else if(lowerName.endsWith('.docx')){
+        if(!window.mammoth){
+          await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js';s.onload=resolve;s.onerror=reject;document.head.append(s)});
+        }
+        const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+        content=result.value||'';
+      }else if(lowerName.endsWith('.xlsx')||lowerName.endsWith('.xls')){
+        if(!window.XLSX){
+          await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=resolve;s.onerror=reject;document.head.append(s)});
+        }
+        const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
+        content=workbook.SheetNames.map(name=>'SHEET: '+name+'\\n'+XLSX.utils.sheet_to_csv(workbook.Sheets[name])).join('\\n\\n');
       }else content=await file.text();
       if(!content.trim())throw Error('Teks dokumen tidak terbaca.');
       const clipped=content.slice(0,18000);
