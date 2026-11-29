@@ -21,13 +21,14 @@ async function refreshAll(){
     $('keyStatus').textContent=status.apiKeyConfigured?'TERPASANG':'BELUM DIATUR';
     $('activeModel').textContent=status.model||'Chatgpt';
     $('apiStatus').textContent='Backend aktif · '+(status.apiKeyConfigured?'API key terdeteksi':'API key belum terpasang')+'.';
-    await loadModels(config.config.model||'Chatgpt');
+    await loadModels(config.config.model||'Chatgpt',config.config.fallbackModel||'');
     $('systemPrompt').value=(!config.config.systemPrompt||config.config.systemPrompt===legacyDefaultPrompt)?defaultPrompt:config.config.systemPrompt;
     if(config.config.systemPrompt===legacyDefaultPrompt)$('configStatus').textContent='Template system prompt baru dimuat. Klik Simpan pengaturan global untuk menerapkannya.';
     $('announcement').value=config.config.announcement||'';
     $('maintenance').checked=config.config.maintenance===true;
     $('maintenanceMessage').value=config.config.maintenanceMessage||'';
     renderStats(stats);
+    renderPromptHistory(config.config.promptHistory||[]);
     renderFeedback(feedback.items||[]);
     $('configStatus').textContent='Konfigurasi global berhasil dimuat.';
   }catch(e){$('apiStatus').textContent=e.message;}
@@ -37,6 +38,8 @@ function renderStats(data){
   $('totalVisits').textContent=Number(t.visits||0).toLocaleString('id-ID');
   $('totalChats').textContent=Number(t.chats||0).toLocaleString('id-ID');
   $('totalSearches').textContent=Number(t.searches||0).toLocaleString('id-ID');
+  $('totalTokens').textContent=Number(t.tokens||0).toLocaleString('id-ID');
+  $('totalErrors').textContent=Number(t.errors||0).toLocaleString('id-ID');
   $('dailyStats').textContent=data.note||'';
   $('statsTable').innerHTML='';
   const head=document.createElement('div');head.className='dayrow';head.innerHTML='<b>TANGGAL</b><b>KUNJUNGAN</b><b>CHAT</b><b>SEARCH</b>';$('statsTable').append(head);
@@ -60,26 +63,33 @@ $('logout').onclick=async()=>{
   $('dashboard').classList.add('hidden');$('login').classList.remove('hidden');$('loginStatus').textContent='Anda sudah logout.';
 };
 $('refresh').onclick=refreshAll;
-async function loadModels(selected='Chatgpt'){
+async function loadModels(selected='Chatgpt',fallback=''){
   const select=$('model');
+  const fallbackSelect=$('fallbackModel');
   try{
     const data=await api('/api/admin-models');
     const models=Array.isArray(data.models)?data.models:[];
     select.innerHTML='';
     models.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;select.append(option)});
+    fallbackSelect.innerHTML='<option value="">Nonaktif</option>';
+    models.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;fallbackSelect.append(option)});
     if(!models.includes(selected)){const option=document.createElement('option');option.value=selected;option.textContent=selected+' (tersimpan)';select.append(option)}
     select.value=selected;
+    fallbackSelect.value=fallback;
   }catch(e){
     if(!select.options.length)select.innerHTML='<option value="Chatgpt">Chatgpt</option>';
     select.value=selected;
+    fallbackSelect.innerHTML='<option value="">Nonaktif</option>';
+    fallbackSelect.value=fallback;
     $('apiStatus').textContent='Daftar model gagal dimuat: '+e.message;
   }
 }
-$('refreshModels').onclick=()=>loadModels($('model').value);
+$('refreshModels').onclick=()=>loadModels($('model').value,$('fallbackModel').value);
 $('savePrompt').onclick=()=>$('saveConfig').click();
 $('saveConfig').onclick=async()=>{
   const payload={
     model:$('model').value.trim(),
+    fallbackModel:$('fallbackModel').value.trim(),
     systemPrompt:$('systemPrompt').value.trim(),
     announcement:$('announcement').value.trim(),
     maintenance:$('maintenance').checked,
@@ -94,6 +104,28 @@ $('saveConfig').onclick=async()=>{
   finally{$('saveConfig').disabled=false;}
 };
 $('disableMaintenance').onclick=()=>{$('maintenance').checked=false;$('saveConfig').click()};
+
+function renderPromptHistory(items){
+  const box=$('promptHistory');box.innerHTML='';
+  if(!items.length){box.textContent='Belum ada versi sebelumnya. Riwayat dibuat otomatis saat prompt diganti dan disimpan.';return;}
+  items.slice(0,10).forEach((item,index)=>{
+    const row=document.createElement('div');row.className='list';
+    const label=document.createElement('span');label.textContent='Versi '+(items.length-index)+' · '+new Date(item.savedAt||Date.now()).toLocaleString('id-ID');
+    const restore=document.createElement('button');restore.type='button';restore.className='btn blue';restore.textContent='Pulihkan';
+    restore.onclick=()=>{if(!confirm('Muat versi prompt ini ke editor? Klik Simpan System Prompt untuk menerapkannya.'))return;$('systemPrompt').value=item.prompt||'';$('configStatus').textContent='Versi lama dimuat. Simpan untuk menerapkan.';window.scrollTo({top:0,behavior:'smooth'});};
+    row.append(label,restore);box.append(row);
+  });
+}
+$('runPlayground').onclick=async()=>{
+  const prompt=$('playgroundInput').value.trim();
+  if(!prompt){$('playgroundOutput').textContent='Isi pesan uji terlebih dahulu.';return;}
+  const button=$('runPlayground');button.disabled=true;button.textContent='MENGUJI...';$('playgroundOutput').textContent='Menghubungi model...';
+  try{
+    const result=await api('/api/admin-playground',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:$('model').value,systemPrompt:$('systemPrompt').value.trim(),prompt})});
+    $('playgroundOutput').textContent='MODEL: '+result.model+'\\n'+(result.usage?'USAGE: '+JSON.stringify(result.usage)+'\\n':'')+'\\n'+result.answer;
+  }catch(error){$('playgroundOutput').textContent='UJI GAGAL: '+error.message;}
+  finally{button.disabled=false;button.textContent='▶ Uji konfigurasi';}
+};
 
 function renderFeedback(items){
   const box=$('feedbackList');box.innerHTML='';
