@@ -50,20 +50,37 @@ export async function onRequest({ request, env }) {
 
   const systemPrompt = config.systemPrompt || "Namamu FRISS AI. Jawab dengan ramah dan jelas.";
   const messages = [{ role: "system", content: systemPrompt }, ...safeMessages];
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 50_000);
-  try {
-    const upstream = await fetch("https://enrai.web.id/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.ENRAI_API_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ model: config.model || "Chatgpt", messages, temperature: 0.7 }),
-      signal: controller.signal
-    });
-    const body = await upstream.text();
-    if (upstream.ok) { try { await incrementDaily("chats"); } catch {} }
-    return new Response(body, { status: upstream.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
-  } catch (e) {
-    const message = e?.name === "AbortError" ? "Permintaan AI terlalu lama. Coba lagi." : "Tidak dapat menghubungi layanan Enrai.";
-    return json({ error: { message } }, 502);
-  } finally { clearTimeout(timeout); }
+  const candidates = [...new Set([config.model || "Chatgpt", config.fallbackModel].filter(Boolean))];
+  let lastResponse = null;
+  let lastError = null;
+  for (let index = 0; index < candidates.length; index++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 50_000);
+    try {
+      const upstream = await fetch("https://enrai.web.id/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.ENRAI_API_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ model: candidates[index], messages, temperature: 0.7 }),
+        signal: controller.signal
+      });
+      const body = await upstream.text();
+      if (upstream.ok) {
+        try {
+          const parsed = JSON.parse(body);
+          const used = Number(parsed?.usage?.total_tokens || 0);
+          await incrementDaily("chats");
+          if (used) await incrementDaily("tokens", used);
+        } catch { try { await incrementDaily("chats"); } catch {} }
+        return new Response(body, { status: upstream.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+      }
+      lastResponse = { body, status: upstream.status };
+      if (upstream.status < 500 && upstream.status !== 429) break;
+    } catch (e) {
+      lastError = e;
+    } finally { clearTimeout(timeout); }
+  }
+  try { await incrementDaily("errors"); } catch {}
+  if (lastResponse) return new Response(lastResponse.body, { status: lastResponse.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+  const message = lastError?.name === "AbortError" ? "Permintaan AI terlalu lama. Coba lagi." : "Model utama dan cadangan tidak dapat dihubungi.";
+  return json({ error: { message } }, 502);
 }
