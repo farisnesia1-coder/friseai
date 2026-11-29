@@ -291,18 +291,30 @@ async function requestAI(chat, imageFile = null, userText = '', useWebSearch = f
       ];
     }
     if (useWebSearch && userText) {
-      const searchResponse = await fetch('/api/search?q=' + encodeURIComponent(userText), { signal: activeController.signal });
-      const searchData = await searchResponse.json().catch(() => ({}));
-      if (!searchResponse.ok) throw new Error(searchData.error || 'Pencarian web gagal.');
-      const sources = (searchData.results || []).map((item, i) => '[' + (i + 1) + '] ' + item.title + '\n' + item.url + '\n' + (item.snippet || '')).join('\n\n');
+      const researchMode = window.frissResearchModeEnabled === true;
+      const queries = researchMode
+        ? [userText, userText + ' penjelasan dan fakta utama', userText + ' sumber resmi dan perkembangan terbaru']
+        : [userText];
+      const searchRows = await Promise.all(queries.map(async query => {
+        const r = await fetch('/api/search?q=' + encodeURIComponent(query), { signal: activeController.signal });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Pencarian web gagal.');
+        return d.results || [];
+      }));
+      const unique = [];
+      for (const row of searchRows) for (const item of row) if (item.url && !unique.some(x => x.url === item.url)) unique.push(item);
+      const sources = unique.slice(0, 15).map((item, i) => '[' + (i + 1) + '] ' + item.title + '\n' + item.url + '\n' + (item.snippet || '')).join('\n\n');
       const last = requestMessages[requestMessages.length - 1];
-      const context = '\n\nKONTEKS HASIL PENCARIAN WEB (gunakan sebagai sumber, jangan mengarang isi halaman):\n' + (sources || 'Tidak ada hasil pencarian yang ditemukan.');
+      const instruction = researchMode
+        ? 'MODE DEEP RESEARCH: bandingkan sumber, kelompokkan temuan, jelaskan hal yang belum pasti, dan sertakan daftar sumber berdasarkan URL. Jangan mengklaim telah membaca isi halaman penuh jika hanya tersedia cuplikan pencarian.'
+        : 'Gunakan hasil pencarian sebagai sumber dan jangan mengarang isi halaman.';
+      const context = '\n\n' + instruction + '\nHASIL PENCARIAN WEB:\n' + (sources || 'Tidak ada hasil pencarian yang ditemukan.');
       if (Array.isArray(last.content)) last.content.push({ type: 'text', text: context });
       else last.content += context;
     }
     const response = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: requestMessages, mode: window.frissCodingModeEnabled === true ? 'coding' : 'chat' }),
+      body: JSON.stringify({ messages: requestMessages, mode: window.frissCodingModeEnabled === true ? 'coding' : (window.frissContextModeEnabled === true ? 'context' : 'chat') }),
       signal: activeController.signal
     });
     if (!response.ok) {
